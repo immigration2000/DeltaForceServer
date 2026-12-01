@@ -13,6 +13,7 @@ internal static class ListenRaidChecks
     {
         await CreatePlayers(connection);
         var clients = new HttpClient[6]; var peers = new HttpClient[6];
+        bool restartedEntry = false;
         for (int i = 0; i < 6; i++) { clients[i] = await login("raid" + i); peers[i] = await peerLogin("raid" + i); }
         try
         {
@@ -42,6 +43,18 @@ internal static class ListenRaidChecks
             expect((await Task.WhenAll(clients.Select(Snapshot))).Zip(before).All(p => Same(p.First, p.Second)),
                 "creation failure preserves all inventories and revisions");
 
+            await Post<RaidReservation>(clients[0], "/api/raids/reservations", new ReserveRaidRequest(Guid.NewGuid(), "beacon"), 201);
+            await Post<RaidReservation>(clients[1], "/api/raids/reservations", new ReserveRaidRequest(Guid.NewGuid(), "beacon"), 201);
+            var failedAssignmentRequest = new ReserveRaidRequest(Guid.NewGuid(), "beacon");
+            await Sql(connection, "CREATE TRIGGER FailAssignmentInsert ON RaidRequestRecords AFTER INSERT AS BEGIN THROW 51003, 'Injected assignment failure', 1; END");
+            await Post<ApiError>(clients[2], "/api/raids/reservations", failedAssignmentRequest, 503, "DependencyUnavailable");
+            expect((await Get<MatchStatusView>(clients[0], "/api/matching/current")).Assignment == null
+                && (await Get<MatchStatusView>(clients[2], "/api/matching/current")).Status == "Idle", "failed third reservation rolls back squad, session, member states and request result");
+            await Sql(connection, "DROP TRIGGER FailAssignmentInsert");
+            await Post<RaidReservation>(peers[2], "/api/raids/reservations", failedAssignmentRequest, 201);
+            var recoveredAssignment = (await Get<MatchStatusView>(clients[0], "/api/matching/current")).Assignment!;
+            await Post<RaidSessionView>(clients[0], Path(recoveredAssignment, "host-creation-failed"), new RaidAction(Guid.NewGuid()));
+
             // Ordered three-player assignment and the complete entry protocol.
             var raid = await Match(0);
             await Status(clients[0], Path(raid, "connection"), 409);
@@ -64,7 +77,7 @@ internal static class ListenRaidChecks
             Guid newLoot = Guid.NewGuid();
             Guid newBag = Guid.NewGuid(), newBagContent = Guid.NewGuid();
             Guid stash = before[0].Containers.Single(c => c.OwnerItemId == null).ContainerId;
-            var ownReturn = Returns(entries[0]);
+            var ownReturn = Returns(entries[0]).Select(i => i.DefinitionId == "37100200001" ? i with { Quantity = i.Quantity + 5 } : i).ToArray();
             var transfer = Returns(entries[2]).Select(i => i.Location.Type == LocationType.EquipmentSlot
                 ? i with { Location = InventoryLocation.Grid(stash, i.Location.SlotTag == "Slot.Helmet" ? 3 : 6, 20) } : i).ToArray();
             var hostReturns = ownReturn.Concat(transfer)
@@ -100,6 +113,8 @@ internal static class ListenRaidChecks
                 "settlement transfers another player's equipment and nested contents without changing item identities");
             expect(after.Containers.Any(c => c.OwnerItemId == newBag) && after.Items.Any(i => i.ItemId == newBagContent && i.Location.ContainerId == newBag),
                 "newly looted bag receives its server-defined container and nested contents");
+            expect(ownReturn.Where(i => i.DefinitionId == "37100200001").All(i => after.Items.Single(x => x.ItemId == i.ItemId).Quantity == i.Quantity),
+                "raid loot may merge into an existing stack within manifest limits");
             expect((await Snapshot(clients[2])).Items.All(i => !entries[2].LockedItemIds.Contains(i.ItemId)), "dead player does not retain transferred raid items");
             var replayFinished = await Post<RaidSessionView>(peers[2], Path(raid, "members/me/leave"), leave);
             expect(Same(finished, replayFinished) && Same(after, await Snapshot(clients[0])), "settlement retry creates no duplicate items or revision increment");
@@ -199,6 +214,13 @@ internal static class ListenRaidChecks
                 var commit = new RaidCommitRequest(Guid.NewGuid(), snapshot.Revision, snapshot.DefinitionVersion);
                 entries[n] = await Post<RaidEntryView>(clients[i], Path(session, "entry/commit"), commit);
                 expect(Same(entries[n], await Post<RaidEntryView>(peers[i], Path(session, "entry/commit"), commit)), "entry commit replay preserves exact carried snapshot");
+                if (!restartedEntry)
+                {
+                    await restart(); restartedEntry = true;
+                    for (int p = 0; p < 6; p++) { clients[p].Dispose(); clients[p] = await login("raid" + p); }
+                    expect(Same(entries[n], await Get<RaidEntryView>(clients[i], Path(session, "entry"))),
+                        "active session, entry snapshot and item locks survive API restart");
+                }
                 var locked = snapshot.Items.FirstOrDefault(x => entries[n].LockedItemIds.Contains(x.ItemId));
                 if (locked != null)
                 {
@@ -207,7 +229,16 @@ internal static class ListenRaidChecks
                         [new(InventoryViews.Scope, snapshot.Revision)], snapshot.DefinitionVersion);
                     await Post<OperationResult>(clients[i], "/api/inventory/operations", command, 422, "RaidItemLocked");
                 }
+                var stashItem = snapshot.Items.FirstOrDefault(x => x.Location.Type == LocationType.Grid
+                    && snapshot.Containers.Any(c => c.ContainerId == x.Location.ContainerId && c.OwnerItemId == null));
+                var carriedContainer = entries[n].Snapshot.Containers.FirstOrDefault();
+                if (stashItem != null && carriedContainer != null)
+                    await Post<OperationResult>(clients[i], "/api/inventory/operations", new InventoryCommand(Guid.NewGuid(), OperationKind.Move,
+                        stashItem.ItemId, stashItem.Location, InventoryLocation.Grid(carriedContainer.ContainerId, 1, 1),
+                        [new(InventoryViews.Scope, snapshot.Revision)], snapshot.DefinitionVersion), 422, "RaidItemLocked");
                 var connectionInfo = await Get<RaidConnectionView>(clients[i], Path(session, "connection"));
+                expect(Same(connectionInfo, await Get<RaidConnectionView>(peers[i], Path(session, "connection"))),
+                    "protected entry ticket is recoverable across API processes");
                 await Post<ApiError>(clients[start], Path(session, "tickets/consume"), new ConsumeTicketRequest(Guid.NewGuid(), session.Members[n].PlayerId, new string('0', 64)), 403, "InvalidEntryTicket");
                 var consume = new ConsumeTicketRequest(Guid.NewGuid(), session.Members[n].PlayerId, connectionInfo.EntryTicket);
                 await Post<RaidSessionView>(clients[start], Path(session, "tickets/consume"), consume);
@@ -285,16 +316,17 @@ internal static class ListenRaidChecks
             db.Players.Add(player); await db.SaveChangesAsync();
             db.BlackSites.Add(new() { PlayerId = player.PlayerId }); db.PlayerRuntime.Add(new() { PlayerId = player.PlayerId });
             Guid stash = Guid.NewGuid(), bag = Guid.NewGuid();
+            Guid bagContainer = n == 1 ? Guid.NewGuid() : bag;
             var seeds = new InventoryItem[] {
                 new(Guid.NewGuid(), "11010006002", 1, 0, InventoryLocation.Slot("Slot.Helmet")),
                 new(bag, "11080001001", 1, 0, InventoryLocation.Slot("Slot.Backpack")),
-                new(Guid.NewGuid(), "37100200001", 10, 0, InventoryLocation.Grid(bag, 0, 0)),
+                new(Guid.NewGuid(), "37100200001", 10, 0, InventoryLocation.Grid(bagContainer, 0, 0)),
                 new(Guid.NewGuid(), "37100200001", 10, 0, InventoryLocation.Grid(stash, 1, 5)) };
             foreach (var seed in seeds) db.Items.Add(new() { PlayerId = player.PlayerId, ItemId = seed.ItemId,
                 DefinitionId = seed.DefinitionId, Quantity = seed.Quantity, CurrentDurability = 0 });
             await db.SaveChangesAsync();
             db.Containers.AddRange(new ContainerRow { PlayerId = player.PlayerId, ContainerId = stash, LayoutId = "Stash_Main_00", StorageTag = "Storage.Stash.Main" },
-                new ContainerRow { PlayerId = player.PlayerId, ContainerId = bag, OwnerItemId = bag, LayoutId = "Backpack_Sling_11080001001", StorageTag = "Storage.Backpack" });
+                new ContainerRow { PlayerId = player.PlayerId, ContainerId = bagContainer, OwnerItemId = bag, LayoutId = "Backpack_Sling_11080001001", StorageTag = "Storage.Backpack" });
             await db.SaveChangesAsync();
             foreach (var seed in seeds) db.Items.Local.Single(i => i.ItemId == seed.ItemId).Location = InventoryService.ToRow(seed, player.PlayerId).Location;
             await db.SaveChangesAsync();

@@ -87,7 +87,7 @@ def extend(schemas, paths, obj, ref, array, response):
         ("tickets/consume", "consumeEntryTicket", "ConsumeTicketRequest", "Host-only, player/raid-bound expiring single-use ticket. Same requestId replays; new key reusing a ticket is rejected."),
         ("members/me/ready", "memberReady", "RaidAction", "Requires own committed entry and Host-confirmed ticket consumption. Third Ready starts the raid."),
         ("members/me/leave", "memberLeave", "RaidAction", "After assignment, departure means death. Host loss or pre-start departure kills unfinished squad members. Extracted results remain fixed."),
-        ("outcomes", "raidOutcome", "RaidOutcomeRequest", "Host-only Running result with full returned items. Dead must return none. Host extraction spectates. All terminal results atomically settle and finish; no client snapshot upload."),
+        ("outcomes", "raidOutcome", "RaidOutcomeRequest", "Host-only result with full returned items. Extraction requires Running. Dead must return none; a pre-start disconnect report kills the unfinished squad. Host extraction spectates. All terminal results atomically settle and finish; no lobby snapshot upload."),
         ("settlements", "raidSettlementConfirm", "SettleRaidRequest", "Host-only confirmation of all three previously frozen outcomes. Different payload conflicts; repeated confirmation never grants items twice."),
     ]:
         add(base + "/" + suffix, "post", operation, ref("RaidSession"), description, body)

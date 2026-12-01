@@ -31,11 +31,11 @@ PowerShell에서 같은 작업:
 .\Server\Test-Server.ps1 -Configuration Release
 ```
 
-빌드, 도메인 테스트 10개, 실제 HTTP/MSSQL 검사 151개와 Postman 검증 14개가 이 저장소에서 통과했다. HTTP 검사는 임시 DB를 만들고 정리하며 개발 DB를 사용하지 않는다. 전체 검사에는 Postman CLI가 필요하다.
+V3 최종 검증은 빌드 경고/오류 0, 도메인 19개, 실제 HTTP/MSSQL harness 429개, Postman 44요청/52 assertion 통과다. HTTP 검사는 임시 DB를 만들고 정리하며 기존 개발 DB를 사용하지 않는다. 전체 검사에는 Postman CLI가 필요하다. [상세 결과](docs/TEST_REPORT.md).
 
 ## 현재 기능과 다음 작업
 
-서버: 로그인·인벤토리 조회·Move/Rotate/Equip/Unequip/Swap/Merge/Split 검증·DB 저장·요청 중복 방지·플레이어 조회·매칭 예약/취소.
+서버: 로그인·인벤토리 7개 연산·DB 저장·멱등 처리·플레이어 조회·3인 매칭·Listen 연결/반입/티켓·이탈 사망·개발용 정산·반환 holding·레이드 계획/이벤트 기록. Listen 기능은 별도 Development DB 설정에서 활성화한다.
 
 Before 클라이언트: 로그인·인벤토리 조회·예약/취소·로그아웃. InventoryV1Json은 기존 UI용 변환에 사용한다. 아이템 이동의 서버 명령 연결과 3인 리슨 서버 레이드·파밍·탈출·사망 정산은 후속 작업이다.
 
@@ -43,4 +43,10 @@ Before/Server의 중복 M1 구현은 Before/Saved/ServerMigration에 보관했�
 
 상세: [서버 안내](Server/README.ko.md), [매칭](Server/Matching.ko.md), [계약](Contracts/README.md), [현재 인수인계](Server/HANDOFF.ko.md).
 
-다음 단계 구조: [V3 서버 구조 및 구성](docs/SDD.md). 기존 계층과 계약을 유지하면서 3인 매칭·Listen 세션·반입·개발용 정산을 추가하는 설계이며, Host 생성 실패 시 전체 취소·그 외 배정 후 이탈 시 사망 정책을 기준으로 한다. 문서에 표시된 신규 기능은 아직 구현되지 않았다.
+V3: [실행 및 인계](docs/HANDOFF.md), [서버 구조](docs/SDD.md), [UE 연동 순서](docs/UE_INTEGRATION.md), [검증 결과](docs/TEST_REPORT.md). Host 생성 실패만 전체 무손실 취소, 그 외 배정 후 이탈은 사망으로 처리한다. 실제 UE LAN/게임플레이 검증은 후속이다.
+
+Listen 개발 모드는 별도 DB와 demo/demo2/demo3 계정을 사용한다. 현재 PC의 기본 MSSQL 인스턴스에서 실행하려면 다음 명령을 사용한다. 평상시 재실행은 `-SeedDemoAccounts`를 생략한다.
+
+```powershell
+.\Server\Start-Server.ps1 -ListenDevelopment -SeedDemoAccounts -Background -ConnectionString 'Server=localhost;Database=DeltaForce_ListenDevelopment;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+```

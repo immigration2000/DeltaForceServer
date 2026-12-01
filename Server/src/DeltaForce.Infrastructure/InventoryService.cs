@@ -66,9 +66,11 @@ public sealed class InventoryService(InventoryDbContext db, DefinitionCatalog ca
             try
             {
                 var locks = await db.RaidItemLocks.Where(l => l.PlayerId == playerId).Select(l => l.ItemId).ToArrayAsync(ct);
+                var lockedContainers = before.Containers.Values.Where(c => c.OwnerItemId is { } id && locks.Contains(id))
+                    .Select(c => c.ContainerId).ToHashSet();
                 if (locks.Contains(command.ItemId) || (command.TargetItemId is { } target && locks.Contains(target))
-                    || (command.Source.ContainerId is { } source && locks.Contains(source))
-                    || (command.Destination.ContainerId is { } destination && locks.Contains(destination)))
+                    || (command.Source.ContainerId is { } source && lockedContainers.Contains(source))
+                    || (command.Destination.ContainerId is { } destination && lockedContainers.Contains(destination)))
                     throw new InventoryRuleException("RaidItemLocked");
                 var mutation = engine.Execute(before, new(command.Operation, command.ItemId, command.Source,
                     command.Destination, command.TargetItemId, command.Quantity));

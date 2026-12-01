@@ -23,5 +23,9 @@ M1 conventions:
 
 C# Domain code is not directly shared with C++. Preserve this contract, manifest version and test vectors when implementing UE transport, preview and replication. UE UI should use one ItemManager interface while its transport changes between lobby HTTP and future raid RPC/replication.
 
-The active server is DeltaForceServer; the active UE client is Before. Before adapts M1 snapshots with InventoryV1Json and supports reservation start/cancel/status. Client inventory command/delta transport and listen-server raid gameplay remain future work. Reserved does not lock inventory or imply a ready raid server. Entry commit, escrow, settlement, protected slots, durability gameplay and server-to-server authentication remain future work.
+API metadata 1.4.0 adds three-player queue assignment, `/api/raid-sessions`, committed carried snapshots and recursive locks, protected single-use tickets, host heartbeat/departure policies, development-only atomic settlement, holding/claim, and UE plan/event records. The legacy reservation raidId is preserved; use matching/current assignment.raidId for the shared session. Reserved never locks inventory. Listen mutations require Development, explicit flags and an exact database-name match. Production Dedicated authentication, protected slots and durability gameplay remain future work. UE LAN/gameplay is not verified by backend HTTP tests.
+
+`Definitions/container-items.v1.json` binds the two current container item definitions to server layouts/storage rules and is tied to the immutable inventory manifest hash. New looted containers use ItemId as ContainerId; existing containers preserve their IDs. Do not regenerate inventory.v1.json just to format it.
+
+`Server/tools/build_contract.py` imports `raid_contract.py` and regenerates OpenAPI, lobby Postman and the three-player `Postman/listen.postman_collection.json`. The Listen collection needs baseUrl, userA/userB/userC and password in an isolated development environment. Run with `--no-report-events`. UE invocation details are in `docs/UE_INTEGRATION.md`.
 

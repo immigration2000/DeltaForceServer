@@ -2219,7 +2219,7 @@
         "tags": [
           "ListenDevelopment"
         ],
-        "description": "Host-only Running result with full returned items. Dead must return none. Host extraction spectates. All terminal results atomically settle and finish; no client snapshot upload.",
+        "description": "Host-only result with full returned items. Extraction requires Running. Dead must return none; a pre-start disconnect report kills the unfinished squad. Host extraction spectates. All terminal results atomically settle and finish; no lobby snapshot upload.",
         "responses": {
           "200": {
             "description": "Success or exact stored response",

@@ -1,5 +1,7 @@
 # DeltaForceServer — 현재 개발 기준
 
+2026-12-02 V3 Backend 구현과 현재 실행/검증 기준은 [docs/HANDOFF.md](../docs/HANDOFF.md), [docs/TEST_REPORT.md](../docs/TEST_REPORT.md)를 따른다. 아래 내용은 이전 M1 전환 기록이다. V3 Listen은 별도 개발 DB에서 사용하고 기존 DB를 초기화하지 않는다.
+
 - 활성 서버: C:\Users\user1\Documents\Github\DeltaForceServer
 - 클라이언트: C:\Users\user1\Documents\Github\Before
 - 실행: 루트 Start-Server.bat / 종료: Stop-Server.bat

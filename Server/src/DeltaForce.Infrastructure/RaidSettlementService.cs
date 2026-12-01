@@ -28,7 +28,9 @@ public sealed class RaidSettlementService(InventoryDbContext db, InventoryServic
                 && item.CurrentDurability >= 0 && item.CurrentDurability <= definition.MaxDurability, "InvalidItemValues", 422);
             Require(item.Location.IsValid(), "InvalidLocation", 400);
             if (origins.TryGetValue(item.ItemId, out var origin))
-                Require(item.DefinitionId == origin.DefinitionId && item.Quantity <= origin.Quantity, "OriginItemMismatch", 422);
+                // The UE raid authority can merge looted stacks into an original stack.
+                // Quantity bounds come from the manifest, not the entry quantity.
+                Require(item.DefinitionId == origin.DefinitionId, "OriginItemMismatch", 422);
             else
                 Require(!await db.Items.AnyAsync(i => i.ItemId == item.ItemId, ct)
                     && !await db.RetiredItems.AnyAsync(i => i.ItemId == item.ItemId, ct)

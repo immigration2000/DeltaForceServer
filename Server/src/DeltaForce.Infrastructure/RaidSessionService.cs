@@ -265,8 +265,14 @@ public sealed class RaidSessionService(InventoryDbContext db, ListenRaidOptions 
         => ExecuteAsync(playerId, raidId, request.RequestId, new { action = "Outcome", request }, async session =>
         {
             Host(session, playerId);
-            Require(RaidLifecycle.CanExtract(session.Phase), "RaidNotRunning");
             Require(request.Outcome is RaidOutcome.Extracted or RaidOutcome.Dead, "InvalidOutcome", 400);
+            if (request.Outcome == RaidOutcome.Dead && session.Phase is RaidPhase.PreparingHost or RaidPhase.Connecting)
+            {
+                Require(request.ReturnedItems == null || request.ReturnedItems.Length == 0, "DeadCannotReturnItems", 400);
+                await LeaveWithinTransactionAsync(request.PlayerId, raidId, ct);
+                return await ViewAsync(session, ct);
+            }
+            Require(RaidLifecycle.CanExtract(session.Phase), "RaidNotRunning");
             var member = await MemberAsync(raidId, request.PlayerId, ct);
             var returns = request.ReturnedItems ?? [];
             string json = JsonSerializer.Serialize(returns, ContractJson.Options);
