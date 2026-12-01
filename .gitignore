@@ -1,0 +1,6 @@
+.vs/
+**/bin/
+**/obj/
+Server/artifacts/
+**/appsettings.Local.json
+*.user

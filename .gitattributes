@@ -1,0 +1,2 @@
+# Keep the inventory definition hash stable across Windows and Linux.
+Contracts/** text eol=lf
