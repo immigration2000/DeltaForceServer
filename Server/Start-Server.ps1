@@ -3,7 +3,9 @@ param(
     [string]$Urls = 'http://127.0.0.1:5099',
     [switch]$SeedDemoAccounts,
     [switch]$Background,
-    [string]$ConnectionString
+    [string]$ConnectionString,
+    [switch]$ListenDevelopment,
+    [string]$AllowedHosts
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Resolve-DotNet.ps1')
@@ -12,10 +14,26 @@ $previousEnvironment = $env:ASPNETCORE_ENVIRONMENT
 $previousSeed = $env:Development__SeedPassword
 $previousReset = $env:Development__ResetDemoPasswords
 $previousConnection = $env:ConnectionStrings__Inventory
+$previousListen = $env:Raid__ListenEnabled
+$previousSettlement = $env:Raid__AllowDevelopmentSettlement
+$previousSettlementDatabase = $env:Raid__SettlementDatabase
+$previousAllowedHosts = $env:AllowedHosts
 Push-Location -LiteralPath $PSScriptRoot
 try {
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
     if ($ConnectionString) { $env:ConnectionStrings__Inventory = $ConnectionString }
+    if ($ListenDevelopment) {
+        $listenBuilder = [System.Data.Common.DbConnectionStringBuilder]::new()
+        $listenBuilder.ConnectionString = if ($env:ConnectionStrings__Inventory) { $env:ConnectionStrings__Inventory }
+            else { (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\DeltaForce.Api\appsettings.json') -Raw | ConvertFrom-Json).ConnectionStrings.Inventory }
+        $listenBuilder.Remove('Initial Catalog') | Out-Null
+        $listenBuilder['Database'] = 'DeltaForce_ListenDevelopment'
+        $env:ConnectionStrings__Inventory = $listenBuilder.ConnectionString
+        $env:Raid__ListenEnabled = 'true'
+        $env:Raid__AllowDevelopmentSettlement = 'true'
+        $env:Raid__SettlementDatabase = 'DeltaForce_ListenDevelopment'
+    }
+    if ($AllowedHosts) { $env:AllowedHosts = $AllowedHosts }
     if ($SeedDemoAccounts) {
         $env:Development__SeedPassword = '1234'
         $env:Development__ResetDemoPasswords = 'true'
@@ -64,5 +82,9 @@ finally {
     $env:Development__SeedPassword = $previousSeed
     $env:Development__ResetDemoPasswords = $previousReset
     $env:ConnectionStrings__Inventory = $previousConnection
+    $env:Raid__ListenEnabled = $previousListen
+    $env:Raid__AllowDevelopmentSettlement = $previousSettlement
+    $env:Raid__SettlementDatabase = $previousSettlementDatabase
+    $env:AllowedHosts = $previousAllowedHosts
     Pop-Location
 }

@@ -65,6 +65,11 @@ public sealed class InventoryService(InventoryDbContext db, DefinitionCatalog ca
             var before = await LoadAsync(playerId, ct);
             try
             {
+                var locks = await db.RaidItemLocks.Where(l => l.PlayerId == playerId).Select(l => l.ItemId).ToArrayAsync(ct);
+                if (locks.Contains(command.ItemId) || (command.TargetItemId is { } target && locks.Contains(target))
+                    || (command.Source.ContainerId is { } source && locks.Contains(source))
+                    || (command.Destination.ContainerId is { } destination && locks.Contains(destination)))
+                    throw new InventoryRuleException("RaidItemLocked");
                 var mutation = engine.Execute(before, new(command.Operation, command.ItemId, command.Source,
                     command.Destination, command.TargetItemId, command.Quantity));
                 var changed = mutation.UpdatedItems.Select(i => i.ItemId).Concat(mutation.RemovedItemIds).ToArray();

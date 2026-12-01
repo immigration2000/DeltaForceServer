@@ -4,3 +4,4 @@
 Server/artifacts/
 **/appsettings.Local.json
 *.user
+**/__pycache__/

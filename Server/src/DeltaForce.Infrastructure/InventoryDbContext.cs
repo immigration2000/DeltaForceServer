@@ -83,6 +83,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<BlackSiteRow> BlackSites => Set<BlackSiteRow>();
     public DbSet<CraftingJobRow> CraftingJobs => Set<CraftingJobRow>();
     public DbSet<PlayerRuntimeRow> PlayerRuntime => Set<PlayerRuntimeRow>();
+    public DbSet<RaidSessionRow> RaidSessions => Set<RaidSessionRow>();
+    public DbSet<RaidMemberRow> RaidMembers => Set<RaidMemberRow>();
+    public DbSet<RaidItemLockRow> RaidItemLocks => Set<RaidItemLockRow>();
+    public DbSet<RaidCommandRow> RaidCommands => Set<RaidCommandRow>();
+    public DbSet<RaidSettlementRow> RaidSettlements => Set<RaidSettlementRow>();
+    public DbSet<RaidItemClaimRow> RaidItemClaims => Set<RaidItemClaimRow>();
+    public DbSet<PendingReturnRow> PendingReturns => Set<PendingReturnRow>();
+    public DbSet<RaidEventRow> RaidEvents => Set<RaidEventRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -98,6 +106,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         player.Property(p => p.DogtagImageId).HasMaxLength(128);
         player.ToTable("Players", t => t.HasCheckConstraint("CK_Players_Progression", "[Level] >= 0 AND [Experience] >= 0"));
         PlayerDataModel.Configure(model);
+        RaidSessionModel.Configure(model);
         var item = model.Entity<ItemRow>();
         item.ToTable("ItemInstances", t => t.HasCheckConstraint("CK_Items_Values", "[Quantity] > 0 AND [CurrentDurability] >= 0"));
         item.HasKey(i => i.ItemId);
@@ -137,8 +146,9 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         retired.HasOne<PlayerRow>().WithMany().HasForeignKey(r => r.PlayerId).OnDelete(DeleteBehavior.Restrict);
         var entry = model.Entity<RaidEntryRow>();
         entry.ToTable("RaidEntries", t => t.HasCheckConstraint("CK_RaidEntries_State",
-            "([Status] = N'Reserved' AND [IsActive] = 1) OR ([Status] = N'Cancelled' AND [IsActive] = 0)"));
+            "([Status] IN (N'Reserved', N'Matched', N'InRaid') AND [IsActive] = 1) OR ([Status] IN (N'Cancelled', N'Finished') AND [IsActive] = 0)"));
         entry.HasKey(e => e.EntryId);
+        entry.Property(e => e.QueueSequence).UseIdentityColumn();
         entry.Property(e => e.MapId).HasMaxLength(64).UseCollation("Latin1_General_100_BIN2");
         entry.Property(e => e.Status).HasMaxLength(32);
         entry.HasIndex(e => new { e.PlayerId, e.RaidId }).IsUnique();

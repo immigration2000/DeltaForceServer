@@ -42,3 +42,5 @@ Before 클라이언트: 로그인·인벤토리 조회·예약/취소·로그아
 Before/Server의 중복 M1 구현은 Before/Saved/ServerMigration에 보관했다. 기존 Before/Start-Server.bat 및 Before/Server의 시작·종료·검사 스크립트도 이 서버로 연결된다. Before/Contracts는 클라이언트의 참고 스냅샷이며 서버 계약의 기준은 이 저장소 Contracts다. DeltaForce_CPP의 과거 백업은 실행에 필요하지 않다.
 
 상세: [서버 안내](Server/README.ko.md), [매칭](Server/Matching.ko.md), [계약](Contracts/README.md), [현재 인수인계](Server/HANDOFF.ko.md).
+
+다음 단계 구조: [V3 서버 구조 및 구성](docs/SDD.md). 기존 계층과 계약을 유지하면서 3인 매칭·Listen 세션·반입·개발용 정산을 추가하는 설계이며, Host 생성 실패 시 전체 취소·그 외 배정 후 이탈 시 사망 정책을 기준으로 한다. 문서에 표시된 신규 기능은 아직 구현되지 않았다.

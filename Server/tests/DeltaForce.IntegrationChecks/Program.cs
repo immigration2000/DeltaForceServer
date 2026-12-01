@@ -202,6 +202,9 @@ try
     Expect((int)(await anotherSession.GetAsync("/api/inventory")).StatusCode == 200, "logout preserves other sessions");
     using var relogin = await Login(firstPort, "demo");
     Expect(Same(persisted, await Snapshot(relogin)), "logout and re-login restore saved state without snapshot upload");
+    second = await Start(secondPort, false);
+    await ListenRaidChecks.RunAsync(connection, user => Login(firstPort, user), user => Login(secondPort, user), Expect,
+        async () => { await Stop(first); first = await Start(firstPort, false); });
     await RunPostman(firstPort);
     Console.WriteLine($"PASS: {passed} live MSSQL/HTTP assertions. Database: {database}");
 }
@@ -276,6 +279,10 @@ async Task<Process> Start(int port, bool initialize, bool resetPasswords = false
     info.Environment["Database__Initialize"] = initialize ? "true" : "false";
     info.Environment["Development__SeedPassword"] = initialize ? password : "";
     info.Environment["Development__ResetDemoPasswords"] = resetPasswords ? "true" : "false";
+    info.Environment["Raid__ListenEnabled"] = "true";
+    info.Environment["Raid__AllowDevelopmentSettlement"] = "true";
+    info.Environment["Raid__SettlementDatabase"] = database;
+    info.Environment["Raid__HeartbeatTimeoutSeconds"] = "120";
     var process = new Process { StartInfo = info };
     process.OutputDataReceived += (_, e) => { if (e.Data != null) logs.Enqueue(e.Data); };
     process.ErrorDataReceived += (_, e) => { if (e.Data != null) logs.Enqueue(e.Data); };
@@ -311,23 +318,29 @@ async Task<int> Scalar(string text)
 }
 async Task RunPostman(int port)
 {
-    string collection = Path.Combine(root, "Contracts", "Postman", "lobby.postman_collection.json");
     string environment = Path.Combine(Path.GetTempPath(), "deltaforce-postman-" + Guid.NewGuid().ToString("N") + ".json");
     await File.WriteAllTextAsync(environment, JsonSerializer.Serialize(new { name = "Isolated local check", values = new[]
     {
         new { key = "baseUrl", value = $"http://127.0.0.1:{port}", enabled = true },
         new { key = "userId", value = "demo", enabled = true },
+        new { key = "userA", value = "raid0", enabled = true },
+        new { key = "userB", value = "raid1", enabled = true },
+        new { key = "userC", value = "raid2", enabled = true },
         new { key = "password", value = password, enabled = true }
     } }));
     try
     {
-        var info = new ProcessStartInfo("postman.exe") { UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
-        foreach (string arg in new[] { "collection", "run", collection, "-e", environment, "--no-report-events", "--timeout", "30000" }) info.ArgumentList.Add(arg);
-        using var process = Process.Start(info)!;
-        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync(); Console.WriteLine(await output); Console.Error.Write(await errors);
-        Expect(process.ExitCode == 0, "saved Postman HTTP contract collection");
+        foreach (string name in new[] { "lobby", "listen" })
+        {
+            string collection = Path.Combine(root, "Contracts", "Postman", name + ".postman_collection.json");
+            var info = new ProcessStartInfo("postman.exe") { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+            foreach (string arg in new[] { "collection", "run", collection, "-e", environment, "--no-report-events", "--timeout", "30000" }) info.ArgumentList.Add(arg);
+            using var process = Process.Start(info)!;
+            var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync(); Console.WriteLine(await output); Console.Error.Write(await errors);
+            Expect(process.ExitCode == 0, "saved Postman HTTP contract collection " + name);
+        }
     }
     finally { File.Delete(environment); }
 }

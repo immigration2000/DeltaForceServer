@@ -123,7 +123,10 @@ paths["/api/players/me"] = {"get": {"operationId": "currentPlayerData",
     "description": "Authenticated own-player aggregate. Persisted sections use the inventory/matching player lock. Experience/revisions are decimal strings. Crafting contains only active/unclaimed jobs; ReadyToClaim is calculated from server UTC without granting items. Login describes this token, not online presence. Party and raid assignment are reserved for future trusted server workflows; a Reserved matching entry is not an active raid. Read-only: there is no client snapshot/progression overwrite endpoint.",
     "responses": {"200": response(ref("PlayerData"), "Own player data, no password/token hashes or raw auth token"),
         "401": errors["401"], "404": response(ref("ApiError"), "Player not found"), "503": errors["503"]}}}
-spec = {"openapi": "3.0.3", "info": {"title": "DeltaForce Backend", "version": "1.3.0",
+from raid_contract import extend, listen_collection
+extend(schemas, paths, obj, ref, array, response)
+
+spec = {"openapi": "3.0.3", "info": {"title": "DeltaForce Backend", "version": "1.4.0",
     "description": "M1 authoritative lobby backend. Contracts/README.md contains integration rules and boundaries."},
     "servers": [{"url": "http://127.0.0.1:5099"}], "security": [{"Session": []}], "paths": paths,
     "components": {"securitySchemes": {"Session": {"type": "http", "scheme": "bearer", "description": "Opaque login session; not JWT. Lost on API restart; never put in a Travel URL."}}, "schemas": schemas}}
@@ -173,3 +176,6 @@ output = root / "Contracts/Postman/lobby.postman_collection.json"
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps(collection, indent=2) + "\n", encoding="utf-8", newline="\n")
 print(f"Generated OpenAPI ({len(paths)} paths) and local Postman collection.")
+output = root / "Contracts/Postman/listen.postman_collection.json"
+output.write_text(json.dumps(listen_collection(), indent=2) + "\n", encoding="utf-8", newline="\n")
+print("Generated isolated Listen development full-cycle collection.")

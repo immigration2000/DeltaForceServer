@@ -8,6 +8,7 @@ using DeltaForce.Domain;
 using DeltaForce.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +37,14 @@ builder.Services.AddScoped<IPlayerDataService, PlayerDataService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddSingleton(new RaidMaps(builder.Configuration.GetSection("Raid:MapIds").Get<string[]>() ?? ["beacon"]));
 builder.Services.AddScoped<IRaidReservationService, RaidReservationService>();
+builder.Services.AddDataProtection().SetApplicationName("DeltaForceServer");
+builder.Services.AddSingleton<ListenRaidOptions>();
+builder.Services.AddScoped<MatchingService>();
+builder.Services.AddScoped<RaidEntryService>();
+builder.Services.AddScoped<RaidSettlementService>();
+builder.Services.AddScoped<RaidSessionService>();
+builder.Services.AddScoped<IRaidSessionService>(s => s.GetRequiredService<RaidSessionService>());
+builder.Services.AddHostedService<RaidTimeoutWorker>();
 builder.Services.AddSingleton<PasswordHasher<PlayerRow>>();
 builder.Services.AddSingleton<SessionStore>();
 builder.Services.AddAuthentication("Session").AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>("Session", _ => { });
@@ -72,6 +81,7 @@ app.MapGet("/health/ready", async (InventoryDbContext db, CancellationToken ct) 
 app.MapGet("/openapi.json", () => Results.File(Path.Combine(AppContext.BaseDirectory, "Contracts", "backend.v1.json"), "application/json"));
 var api = app.MapGroup("/api");
 api.MapRaidReservations();
+api.MapRaidSessions();
 api.MapGet("/players/me", async (HttpContext context, IPlayerDataService players, SessionStore sessions, CancellationToken ct) =>
 {
     context.Response.Headers.CacheControl = "no-store";

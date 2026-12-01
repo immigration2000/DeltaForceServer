@@ -15,6 +15,8 @@ public sealed class RaidEntryRow
     public string Status { get; set; } = "Reserved";
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public long QueueSequence { get; set; }
+    public Guid? SessionRaidId { get; set; }
 }
 public sealed class RaidRequestRow
 {
@@ -26,7 +28,8 @@ public sealed class RaidRequestRow
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class RaidReservationService(InventoryDbContext db, RaidMaps maps) : IRaidReservationService
+public sealed class RaidReservationService(InventoryDbContext db, RaidMaps maps, MatchingService matching,
+    RaidSessionService sessions, ListenRaidOptions options) : IRaidReservationService
 {
     public async Task<RaidResponse> ReserveAsync(Guid playerId, ReserveRaidRequest request, CancellationToken ct)
     {
@@ -34,6 +37,7 @@ public sealed class RaidReservationService(InventoryDbContext db, RaidMaps maps)
             return Error(400, "InvalidRequest");
         string hash = Hash(new { action = "Reserve", request.MapId });
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await RaidTransactions.GateAsync(db, ct);
         if (!await LockPlayer(playerId, ct)) return Error(404, "PlayerNotFound");
         var replay = await Replay(playerId, request.RequestId, hash, ct);
         if (replay != null) return replay;
@@ -46,6 +50,8 @@ public sealed class RaidReservationService(InventoryDbContext db, RaidMaps maps)
             var entry = new RaidEntryRow { PlayerId = playerId, EntryId = Guid.NewGuid(), RaidId = Guid.NewGuid(), MapId = request.MapId };
             db.RaidEntries.Add(entry);
             result = new(201, View(entry));
+            await db.SaveChangesAsync(ct);
+            await matching.AssignAsync(request.MapId, ct);
         }
         await Persist(playerId, request.RequestId, hash, result, ct);
         await transaction.CommitAsync(ct);
@@ -58,12 +64,18 @@ public sealed class RaidReservationService(InventoryDbContext db, RaidMaps maps)
             return Error(400, "InvalidRequest");
         string hash = Hash(new { action = "Cancel", raidId, request.EntryId });
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await RaidTransactions.GateAsync(db, ct);
         if (!await LockPlayer(playerId, ct)) return Error(404, "PlayerNotFound");
         var replay = await Replay(playerId, request.RequestId, hash, ct);
         if (replay != null) return replay;
         var entry = await db.RaidEntries.SingleOrDefaultAsync(e => e.PlayerId == playerId && e.RaidId == raidId && e.EntryId == request.EntryId, ct);
         RaidResponse result;
         if (entry == null) result = Error(404, "EntryNotFound");
+        else if (entry.SessionRaidId is { } sessionId && entry.IsActive)
+        {
+            if (!options.IsAllowed(db)) result = Error(403, "ListenDevelopmentOnly");
+            else { await sessions.LeaveWithinTransactionAsync(playerId, sessionId, ct); result = new(200, View(entry)); }
+        }
         else if (entry.Status is not ("Reserved" or "Cancelled")) result = Error(409, "EntryNotCancelable");
         else
         {

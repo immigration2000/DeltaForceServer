@@ -248,6 +248,29 @@ namespace DeltaForce.Infrastructure.Migrations
                     b.ToTable("OperationRecords", (string)null);
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.PendingReturnRow", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.ToTable("PendingReturns", (string)null);
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.PlayerRow", b =>
                 {
                     b.Property<Guid>("PlayerId")
@@ -331,6 +354,32 @@ namespace DeltaForce.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidCommandRow", b =>
+                {
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ResponseJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "RequestId");
+
+                    b.ToTable("RaidCommands", (string)null);
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.RaidEntryRow", b =>
                 {
                     b.Property<Guid>("EntryId")
@@ -352,7 +401,16 @@ namespace DeltaForce.Infrastructure.Migrations
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long>("QueueSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("QueueSequence"));
+
                     b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SessionRaidId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Status")
@@ -371,8 +429,136 @@ namespace DeltaForce.Infrastructure.Migrations
 
                     b.ToTable("RaidEntries", null, t =>
                         {
-                            t.HasCheckConstraint("CK_RaidEntries_State", "([Status] = N'Reserved' AND [IsActive] = 1) OR ([Status] = N'Cancelled' AND [IsActive] = 0)");
+                            t.HasCheckConstraint("CK_RaidEntries_State", "([Status] IN (N'Reserved', N'Matched', N'InRaid') AND [IsActive] = 1) OR ([Status] IN (N'Cancelled', N'Finished') AND [IsActive] = 0)");
                         });
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidEventRow", b =>
+                {
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventInstanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("SelectionMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("RaidId", "EventInstanceId");
+
+                    b.ToTable("RaidEvents", (string)null);
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidItemClaimRow", b =>
+                {
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RaidId", "ItemId");
+
+                    b.HasIndex("RaidId", "PlayerId");
+
+                    b.ToTable("RaidItemClaims", (string)null);
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidItemLockRow", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("RaidId", "PlayerId");
+
+                    b.ToTable("RaidItemLocks", (string)null);
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidMemberRow", b =>
+                {
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Connected")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<long>("QueueSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Ready")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ResultJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("Settled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("TicketConsumed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("TicketExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TicketHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("TicketProtected")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("RaidId", "PlayerId");
+
+                    b.HasIndex("EntryId")
+                        .IsUnique();
+
+                    b.HasIndex("PlayerId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("RaidMembers", (string)null);
                 });
 
             modelBuilder.Entity("DeltaForce.Infrastructure.RaidRequestRow", b =>
@@ -402,6 +588,86 @@ namespace DeltaForce.Infrastructure.Migrations
                     b.HasKey("PlayerId", "RequestId");
 
                     b.ToTable("RaidRequestRecords", (string)null);
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidSessionRow", b =>
+                {
+                    b.Property<Guid>("RaidId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTimeOffset>("Deadline")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DefinitionVersion")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("HostPlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("LastHostSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("MapId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("MatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("PlanJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Port")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SquadId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RaidId");
+
+                    b.HasIndex("MatchId")
+                        .IsUnique();
+
+                    b.HasIndex("SquadId")
+                        .IsUnique();
+
+                    b.ToTable("RaidSessions", (string)null);
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidSettlementRow", b =>
+                {
+                    b.Property<Guid>("RaidId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ResponseJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("RaidId", "PlayerId");
+
+                    b.ToTable("RaidSettlements", (string)null);
                 });
 
             modelBuilder.Entity("DeltaForce.Infrastructure.RetiredItemRow", b =>
@@ -490,6 +756,15 @@ namespace DeltaForce.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.PendingReturnRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.PlayerRuntimeRow", b =>
                 {
                     b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
@@ -508,11 +783,68 @@ namespace DeltaForce.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidEventRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.RaidSessionRow", null)
+                        .WithMany()
+                        .HasForeignKey("RaidId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidItemClaimRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.RaidMemberRow", null)
+                        .WithMany()
+                        .HasForeignKey("RaidId", "PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidItemLockRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.RaidMemberRow", null)
+                        .WithMany()
+                        .HasForeignKey("RaidId", "PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidMemberRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.RaidEntryRow", null)
+                        .WithOne()
+                        .HasForeignKey("DeltaForce.Infrastructure.RaidMemberRow", "EntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DeltaForce.Infrastructure.RaidSessionRow", null)
+                        .WithMany()
+                        .HasForeignKey("RaidId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.RaidRequestRow", b =>
                 {
                     b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
                         .WithMany()
                         .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.RaidSettlementRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.RaidMemberRow", null)
+                        .WithMany()
+                        .HasForeignKey("RaidId", "PlayerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

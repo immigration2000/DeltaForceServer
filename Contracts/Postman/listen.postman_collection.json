@@ -1,0 +1,1053 @@
+{
+  "info": {
+    "name": "DeltaForce Listen development full cycle",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Real backend HTTP simulation of UE Host. Requires isolated development DB, Listen options, three distinct accounts userA/userB/userC/password. Does not verify UE LAN gameplay. Run --no-report-events."
+  },
+  "item": [
+    {
+      "name": "Login A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"userId\": \"{{userA}}\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"tokenA\", pm.response.json().token); pm.collectionVariables.set(\"playerA\", pm.response.json().playerId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"userId\": \"{{userB}}\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"tokenB\", pm.response.json().token); pm.collectionVariables.set(\"playerB\", pm.response.json().playerId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"userId\": \"{{userC}}\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"tokenC\", pm.response.json().token); pm.collectionVariables.set(\"playerC\", pm.response.json().playerId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raids/reservations",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"mapId\": \"beacon\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raids/reservations",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"mapId\": \"beacon\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raids/reservations",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"mapId\": \"beacon\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shared assignment",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/matching/current",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "const a=pm.response.json().assignment; pm.test(\"three members and first host\", () => {pm.expect(a.members.length).to.eql(3); pm.expect(a.hostPlayerId).to.eql(pm.collectionVariables.get(\"playerA\"));}); pm.collectionVariables.set(\"raidId\", a.raidId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Host world ready",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/host-ready",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"address\": \"127.0.0.1\", \"port\": 7777}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventory A",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/inventory",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "const b=pm.response.json(); pm.collectionVariables.set(\"revisionA\",b.revision); pm.collectionVariables.set(\"versionA\",b.definitionVersion);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Commit entry A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/entry/commit",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"expectedRevision\": \"{{revisionA}}\", \"definitionVersion\": \"{{versionA}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"returnsA\", JSON.stringify(pm.response.json().snapshot.items.map(i=>({itemId:i.itemId,definitionId:i.definitionId,quantity:i.quantity,currentDurability:i.currentDurability,location:i.location}))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entry ticket A",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/connection",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"ticketA\",pm.response.json().entryTicket);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consume ticket A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/tickets/consume",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"playerId\": \"{{playerA}}\", \"ticket\": \"{{ticketA}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ready A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/members/me/ready",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventory B",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/inventory",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "const b=pm.response.json(); pm.collectionVariables.set(\"revisionB\",b.revision); pm.collectionVariables.set(\"versionB\",b.definitionVersion);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Commit entry B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/entry/commit",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"expectedRevision\": \"{{revisionB}}\", \"definitionVersion\": \"{{versionB}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"returnsB\", JSON.stringify(pm.response.json().snapshot.items.map(i=>({itemId:i.itemId,definitionId:i.definitionId,quantity:i.quantity,currentDurability:i.currentDurability,location:i.location}))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entry ticket B",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/connection",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"ticketB\",pm.response.json().entryTicket);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consume ticket B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/tickets/consume",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"playerId\": \"{{playerB}}\", \"ticket\": \"{{ticketB}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ready B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/members/me/ready",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventory C",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/inventory",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "const b=pm.response.json(); pm.collectionVariables.set(\"revisionC\",b.revision); pm.collectionVariables.set(\"versionC\",b.definitionVersion);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Commit entry C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/entry/commit",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"expectedRevision\": \"{{revisionC}}\", \"definitionVersion\": \"{{versionC}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"returnsC\", JSON.stringify(pm.response.json().snapshot.items.map(i=>({itemId:i.itemId,definitionId:i.definitionId,quantity:i.quantity,currentDurability:i.currentDurability,location:i.location}))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Entry ticket C",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/connection",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.collectionVariables.set(\"ticketC\",pm.response.json().entryTicket);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Consume ticket C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/tickets/consume",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\", \"playerId\": \"{{playerC}}\", \"ticket\": \"{{ticketC}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ready C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/members/me/ready",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\": \"{{$guid}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "UE bootstrap",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/bootstrap",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.test(\"three carried manifests\",()=>pm.expect(pm.response.json().entries.length).to.eql(3));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Extract A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/outcomes",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"playerId\":\"{{playerA}}\",\"outcome\":\"Extracted\",\"returnedItems\":{{returnsA}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Extract B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/outcomes",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"playerId\":\"{{playerB}}\",\"outcome\":\"Extracted\",\"returnedItems\":{{returnsB}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Extract C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/outcomes",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"playerId\":\"{{playerC}}\",\"outcome\":\"Extracted\",\"returnedItems\":{{returnsC}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settlement A",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/settlement",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.test(\"settled exactly once\",()=>pm.expect(pm.response.json().status).to.eql(\"Settled\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settlement B",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/settlement",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.test(\"settled exactly once\",()=>pm.expect(pm.response.json().status).to.eql(\"Settled\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settlement C",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/raid-sessions/{{raidId}}/settlement",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));",
+              "pm.test(\"settled exactly once\",()=>pm.expect(pm.response.json().status).to.eql(\"Settled\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout A",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenA}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout B",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenB}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout C",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenC}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP success\", () => pm.expect(pm.response.code).to.be.oneOf([200,201,204]));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
