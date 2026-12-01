@@ -28,6 +28,7 @@ var manifest = JsonSerializer.Deserialize<DefinitionManifest>(manifestBytes, Con
     ?? throw new InvalidOperationException("Definition manifest is missing");
 var catalog = new DefinitionCatalog(manifest, "sha256:" + Convert.ToHexStringLower(SHA256.HashData(manifestBytes)));
 builder.Services.AddSingleton(catalog);
+builder.Services.AddSingleton<ContainerItemCatalog>();
 builder.Services.AddSingleton<InventoryEngine>();
 builder.Services.AddDbContext<InventoryDbContext>(o => o.UseSqlServer(
     builder.Configuration.GetConnectionString("Inventory") ?? throw new InvalidOperationException("Inventory connection is required")));
@@ -80,6 +81,14 @@ app.MapGet("/health/ready", async (InventoryDbContext db, CancellationToken ct) 
 });
 app.MapGet("/openapi.json", () => Results.File(Path.Combine(AppContext.BaseDirectory, "Contracts", "backend.v1.json"), "application/json"));
 var api = app.MapGroup("/api");
+api.AddEndpointFilter(async (context, next) =>
+{
+    context.HttpContext.Response.Headers.CacheControl = "no-store";
+    return await next(context);
+});
+api.MapGet("/container-definitions", (ContainerItemCatalog containers) => Results.Ok(new {
+    definitionVersion = containers.Version, inventoryDefinitionVersion = containers.Manifest.InventoryDefinitionVersion,
+    items = containers.Manifest.Items })).RequireAuthorization();
 api.MapRaidReservations();
 api.MapRaidSessions();
 api.MapGet("/players/me", async (HttpContext context, IPlayerDataService players, SessionStore sessions, CancellationToken ct) =>

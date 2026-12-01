@@ -1,0 +1,15 @@
+{
+  "inventoryDefinitionVersion": "sha256:344571e032ad5ff6e5a37e7bff123978070d3bda94b94106dbfb2ed992b30997",
+  "items": [
+    {
+      "definitionId": "11070004003",
+      "layoutId": "ChestRig_DRCAdvancedRecon_Half_11070004003",
+      "storageTag": "Storage.ChestRig"
+    },
+    {
+      "definitionId": "11080001001",
+      "layoutId": "Backpack_Sling_11080001001",
+      "storageTag": "Storage.Backpack"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ namespace DeltaForce.Infrastructure;
 internal sealed record ReturnGroup(RaidReturnItem[] Items, ContainerView[] Containers);
 
 public sealed class RaidSettlementService(InventoryDbContext db, InventoryService inventory,
-    DefinitionCatalog catalog, InventoryEngine engine)
+    DefinitionCatalog catalog, InventoryEngine engine, ContainerItemCatalog containerItems)
 {
     internal async Task ValidateReturnsAsync(RaidSessionRow session, Guid playerId, RaidReturnItem[] items, CancellationToken ct)
     {
@@ -18,7 +18,7 @@ public sealed class RaidSettlementService(InventoryDbContext db, InventoryServic
         Require(items.Select(i => i.ItemId).Distinct().Count() == items.Length, "DuplicateReturnedItem", 422);
         var snapshots = await SnapshotsAsync(session.RaidId, ct);
         var origins = snapshots.SelectMany(s => s.Items).ToDictionary(i => i.ItemId);
-        var originalContainers = snapshots.SelectMany(s => s.Containers).ToDictionary(c => c.ContainerId);
+        var originalContainers = ReturnContainers(snapshots.SelectMany(s => s.Containers), items);
         foreach (var item in items)
         {
             Require(item.ItemId != Guid.Empty && !string.IsNullOrEmpty(item.DefinitionId)
@@ -73,9 +73,9 @@ public sealed class RaidSettlementService(InventoryDbContext db, InventoryServic
         Require(members.All(m => m.Outcome != RaidOutcome.Pending && m.ResultJson != null), "ResultsIncomplete");
         var allSnapshots = members.Where(m => m.SnapshotJson != null).Select(m => ReadSnapshot(m.SnapshotJson!)).ToArray();
         var originalItems = allSnapshots.SelectMany(s => s.Items).ToDictionary(i => i.ItemId);
-        var originalContainers = allSnapshots.SelectMany(s => s.Containers).ToDictionary(c => c.ContainerId);
         var results = members.ToDictionary(m => m.PlayerId, m => ReadItems(m.ResultJson!));
         var returns = results.Values.SelectMany(x => x).ToArray();
+        var originalContainers = ReturnContainers(allSnapshots.SelectMany(s => s.Containers), returns);
         Require(returns.Select(i => i.ItemId).Distinct().Count() == returns.Length, "DuplicateRaidClaim");
         var itemIds = originalItems.Keys.ToArray();
         var locks = await db.RaidItemLocks.Where(l => l.RaidId == session.RaidId).ToArrayAsync(ct);
@@ -153,6 +153,27 @@ public sealed class RaidSettlementService(InventoryDbContext db, InventoryServic
     private static InventorySnapshot ReadSnapshot(string json) => JsonSerializer.Deserialize<InventorySnapshot>(json, ContractJson.Options)!;
     private static RaidReturnItem[] ReadItems(string json) => JsonSerializer.Deserialize<RaidReturnItem[]>(json, ContractJson.Options)!;
     private static ReturnGroup ReadGroup(string json) => JsonSerializer.Deserialize<ReturnGroup>(json, ContractJson.Options)!;
+
+    private Dictionary<Guid, ContainerView> ReturnContainers(IEnumerable<ContainerView> original, RaidReturnItem[] items)
+    {
+        var containers = original.ToDictionary(c => c.ContainerId);
+        foreach (var item in items)
+        {
+            if (item == null || string.IsNullOrEmpty(item.DefinitionId)) continue; // Shape validation below reports malformed input.
+            if (containerItems.Items.TryGetValue(item.DefinitionId, out var binding)
+                && !containers.Values.Any(c => c.OwnerItemId == item.ItemId))
+            {
+                Require(!containers.ContainsKey(item.ItemId), "ContainerIdentityConflict");
+                containers.Add(item.ItemId, new(item.ItemId, item.ItemId, binding.LayoutId, binding.StorageTag, 0,
+                    false, catalog.Layouts[binding.LayoutId].Grids));
+            }
+            else if (catalog.Items.TryGetValue(item.DefinitionId, out var definition)
+                && DefinitionCatalog.MatchesTag(definition.CategoryTag, "Item.Category.Container")
+                && !containers.Values.Any(c => c.OwnerItemId == item.ItemId))
+                throw new RaidFailure(422, "ContainerDefinitionMissing");
+        }
+        return containers;
+    }
 
     private static ReturnGroup[] Groups(RaidReturnItem[] items, Dictionary<Guid, ContainerView> containers)
     {

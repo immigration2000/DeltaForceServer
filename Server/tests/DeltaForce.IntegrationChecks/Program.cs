@@ -202,6 +202,17 @@ try
     Expect((int)(await anotherSession.GetAsync("/api/inventory")).StatusCode == 200, "logout preserves other sessions");
     using var relogin = await Login(firstPort, "demo");
     Expect(Same(persisted, await Snapshot(relogin)), "logout and re-login restore saved state without snapshot upload");
+    int deniedPort = FreePort();
+    var deniedServer = await Start(deniedPort, false, trustedListen: false);
+    using (var deniedClient = await Login(deniedPort, "demo"))
+    {
+        using var denied = await deniedClient.PostAsJsonAsync($"/api/raid-sessions/{Guid.NewGuid()}/host-ready",
+            new HostReadyRequest(Guid.NewGuid(), "127.0.0.1", 7777), ContractJson.Options);
+        Expect((int)denied.StatusCode == 403 && (await denied.Content.ReadFromJsonAsync<ApiError>(ContractJson.Options))!.ErrorCode == "ListenDevelopmentOnly",
+            "Listen mutations reject a database that does not match the explicitly isolated database");
+        Expect(Same(persisted, await Snapshot(deniedClient)), "development database trust rejection preserves inventory");
+    }
+    await Stop(deniedServer);
     second = await Start(secondPort, false);
     await ListenRaidChecks.RunAsync(connection, user => Login(firstPort, user), user => Login(secondPort, user), Expect,
         async () => { await Stop(first); first = await Start(firstPort, false); });
@@ -269,7 +280,7 @@ async Task<OperationResponse> Change(Guid id, InventoryLocation destination, Ope
     using var client = await Login(firstPort, "demo");
     return await Execute(client, Command(await Snapshot(client), id, destination, operation), 200);
 }
-async Task<Process> Start(int port, bool initialize, bool resetPasswords = false)
+async Task<Process> Start(int port, bool initialize, bool resetPasswords = false, bool trustedListen = true)
 {
     var info = new ProcessStartInfo(dotnet) { WorkingDirectory = Path.GetDirectoryName(apiDll)!,
         UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -281,7 +292,7 @@ async Task<Process> Start(int port, bool initialize, bool resetPasswords = false
     info.Environment["Development__ResetDemoPasswords"] = resetPasswords ? "true" : "false";
     info.Environment["Raid__ListenEnabled"] = "true";
     info.Environment["Raid__AllowDevelopmentSettlement"] = "true";
-    info.Environment["Raid__SettlementDatabase"] = database;
+    info.Environment["Raid__SettlementDatabase"] = trustedListen ? database : "DeltaForce_UnrelatedDatabase";
     info.Environment["Raid__HeartbeatTimeoutSeconds"] = "120";
     var process = new Process { StartInfo = info };
     process.OutputDataReceived += (_, e) => { if (e.Data != null) logs.Enqueue(e.Data); };

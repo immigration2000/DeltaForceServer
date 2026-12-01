@@ -40,6 +40,17 @@ def extend(schemas, paths, obj, ref, array, response):
         "holdingItemCount": {"type": "integer", "minimum": 0}})
     schemas["Holding"] = obj({"itemId": guid, "raidId": guid, "items": array(ref("RaidReturnItem"))})
     schemas["ClaimHoldingRequest"] = obj({"requestId": guid, "expectedRevision": revision})
+    schemas["RaidSpawnAssignment"] = obj({"playerId": guid, "spawnGroupId": string, "spawnPointId": string})
+    schemas["RaidExtractionAssignment"] = obj({"playerId": guid, "extractionIds": {**array(string), "minItems": 1, "maxItems": 32}})
+    schemas["RaidEventReport"] = obj({"requestId": guid, "eventInstanceId": guid, "eventId": string,
+        "selectionMode": {"type": "string", "enum": ["PreRaid", "DuringRaid"]},
+        "phase": {"type": "string", "enum": ["Selected", "Triggered", "Completed"]}})
+    schemas["RaidPlanRequest"] = obj({"requestId": guid, "squadId": guid, "mapId": string,
+        "serverSeed": {"type": "integer", "format": "int32"}, "definitionVersion": string, "raidDefinitionVersion": string,
+        "squadSpawnAssignments": {**array(ref("RaidSpawnAssignment")), "minItems": 3, "maxItems": 3},
+        "extractionAssignments": {**array(ref("RaidExtractionAssignment")), "minItems": 3, "maxItems": 3},
+        "selectedEvents": {**array(ref("RaidEventReport")), "maxItems": 32}})
+    schemas["ContainerItemDefinition"] = obj({"definitionId": string, "layoutId": string, "storageTag": string})
     schemas["RaidReservation"]["properties"]["status"]["enum"] = ["Reserved", "Matched", "InRaid", "Cancelled", "Finished"]
 
     def add(path, method, operation, result, description, body=None):
@@ -58,11 +69,18 @@ def extend(schemas, paths, obj, ref, array, response):
 
     add("/api/matching/current", "get", "currentMatch", ref("MatchStatus"),
         "Consistent queue/assignment read. reservation.raidId remains the historical personal reservation ID; assignment.raidId is the shared session ID.")
+    add("/api/container-definitions", "get", "containerItemDefinitions", obj({"definitionVersion": string,
+        "inventoryDefinitionVersion": string, "items": array(ref("ContainerItemDefinition"))}),
+        "Authenticated server-owned item-to-layout bindings, tied to the inventory definition hash. New looted containers use ItemId as ContainerId.")
     base = "/api/raid-sessions/{raidId}"
     add(base, "get", "raidSession", ref("RaidSession"), "Participant-only current lifecycle. Does not expose another player's inventory or ticket.")
     add(base + "/entry", "get", "raidEntrySnapshot", ref("RaidEntry"), "Own immutable carried snapshot. lockedItemIds is empty after session release.")
     add(base + "/bootstrap", "get", "raidBootstrap", ref("RaidBootstrap"),
         "Host-only, all three entries must be committed. UE owns spawn/extraction/event selection and keeps this seed private.")
+    add(base + "/plan", "post", "recordRaidPlan", ref("RaidSession"),
+        "Optional Host-only Connecting report. UE chooses spawns/extractions; backend verifies three assigned players, common spawn group and extraction candidates, distinct spawn IDs, seed and item version. Raid definition version is UE-owned, recorded for diagnostics. Plan is immutable.", "RaidPlanRequest")
+    add(base + "/events", "post", "recordRaidEvent", ref("RaidSession"),
+        "Host-only event record. PreRaid selection in Connecting, DuringRaid selection in Running. Selected -> Triggered -> Completed, replay allowed, regressions rejected. UE owns weighting, exclusivity, actual actor execution and reveal; this endpoint grants no rewards.", "RaidEventReport")
     for suffix, operation, body, description in [
         ("host-ready", "hostReady", "HostReadyRequest", "Host-only. Register a reachable Listen world; changes PreparingHost to Connecting."),
         ("host-creation-failed", "hostCreationFailed", "RaidAction", "Host-only, PreparingHost only. Cancel entire assignment without death. Cannot reverse a Ready session."),

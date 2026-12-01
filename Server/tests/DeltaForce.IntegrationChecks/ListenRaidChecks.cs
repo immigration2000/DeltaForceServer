@@ -62,11 +62,19 @@ internal static class ListenRaidChecks
 
             // Host extracts first, carrying another player's bag and contents plus one new loot item.
             Guid newLoot = Guid.NewGuid();
+            Guid newBag = Guid.NewGuid(), newBagContent = Guid.NewGuid();
             Guid stash = before[0].Containers.Single(c => c.OwnerItemId == null).ContainerId;
             var ownReturn = Returns(entries[0]);
             var transfer = Returns(entries[2]).Select(i => i.Location.Type == LocationType.EquipmentSlot
                 ? i with { Location = InventoryLocation.Grid(stash, i.Location.SlotTag == "Slot.Helmet" ? 3 : 6, 20) } : i).ToArray();
-            var hostReturns = ownReturn.Concat(transfer).Append(new RaidReturnItem(newLoot, "37100200001", 5, 0, InventoryLocation.Grid(stash, 8, 30))).ToArray();
+            var hostReturns = ownReturn.Concat(transfer)
+                .Append(new RaidReturnItem(newLoot, "37100200001", 5, 0, InventoryLocation.Grid(stash, 8, 30)))
+                .Append(new RaidReturnItem(newBag, "11080001001", 1, 0, InventoryLocation.Grid(stash, 0, 26)))
+                .Append(new RaidReturnItem(newBagContent, "37100200001", 5, 0, InventoryLocation.Grid(newBag, 0, 0))).ToArray();
+            var invalidContents = hostReturns.Select(i => i.ItemId == newBagContent
+                ? i with { Location = InventoryLocation.Grid(newBag, 999, 999) } : i).ToArray();
+            await Post<ApiError>(clients[0], Path(raid, "outcomes"), new RaidOutcomeRequest(Guid.NewGuid(), raid.HostPlayerId,
+                RaidOutcome.Extracted, invalidContents), 422, "OutOfBounds");
             var extraction = new RaidOutcomeRequest(Guid.NewGuid(), raid.HostPlayerId, RaidOutcome.Extracted, hostReturns);
             var spectating = await Post<RaidSessionView>(clients[0], Path(raid, "outcomes"), extraction);
             expect(spectating.Phase == RaidPhase.Running && spectating.Members.Single(m => m.PlayerId == raid.HostPlayerId).IsSpectating,
@@ -90,6 +98,8 @@ internal static class ListenRaidChecks
             var after = await Snapshot(clients[0]);
             expect(after.Items.Any(i => i.ItemId == newLoot) && transfer.All(t => after.Items.Any(i => i.ItemId == t.ItemId)),
                 "settlement transfers another player's equipment and nested contents without changing item identities");
+            expect(after.Containers.Any(c => c.OwnerItemId == newBag) && after.Items.Any(i => i.ItemId == newBagContent && i.Location.ContainerId == newBag),
+                "newly looted bag receives its server-defined container and nested contents");
             expect((await Snapshot(clients[2])).Items.All(i => !entries[2].LockedItemIds.Contains(i.ItemId)), "dead player does not retain transferred raid items");
             var replayFinished = await Post<RaidSessionView>(peers[2], Path(raid, "members/me/leave"), leave);
             expect(Same(finished, replayFinished) && Same(after, await Snapshot(clients[0])), "settlement retry creates no duplicate items or revision increment");
@@ -203,9 +213,28 @@ internal static class ListenRaidChecks
                 await Post<RaidSessionView>(clients[start], Path(session, "tickets/consume"), consume);
                 await Post<RaidSessionView>(peers[start], Path(session, "tickets/consume"), consume);
                 await Post<ApiError>(clients[start], Path(session, "tickets/consume"), consume with { RequestId = Guid.NewGuid() }, 409, "TicketAlreadyConsumed");
+                if (n == 2)
+                {
+                    var bootstrap = await Get<RaidBootstrapView>(clients[start], Path(session, "bootstrap"));
+                    var selected = new RaidEventReport(Guid.NewGuid(), Guid.NewGuid(), "wall-test", RaidEventSelection.PreRaid, RaidEventPhase.Selected);
+                    var plan = new RaidPlanRequest(Guid.NewGuid(), session.SquadId, session.MapId, bootstrap.ServerSeed,
+                        bootstrap.DefinitionVersion, "ue-raid-test-v1", session.Members.Select((m, index) =>
+                            new RaidSpawnAssignment(m.PlayerId, "spawn-group-A", "spawn-" + index)).ToArray(),
+                        session.Members.Select(m => new RaidExtractionAssignment(m.PlayerId, ["EAST"])).ToArray(), [selected]);
+                    await Post<RaidSessionView>(clients[start], Path(session, "plan"), plan);
+                    await Post<RaidSessionView>(peers[start], Path(session, "plan"), plan);
+                    var invalid = plan.ExtractionAssignments.ToArray();
+                    invalid[1] = invalid[1] with { ExtractionIds = ["WEST"] };
+                    await Post<ApiError>(clients[start], Path(session, "plan"), plan with { RequestId = Guid.NewGuid(), ExtractionAssignments = invalid }, 422, "InvalidSharedExtractions");
+                }
                 var ready = await Post<RaidSessionView>(clients[i], Path(session, "members/me/ready"), new RaidAction(Guid.NewGuid()));
                 expect(ready.Phase == (n == 2 ? RaidPhase.Running : RaidPhase.Connecting), "partial Ready cannot start a three-player raid");
             }
+            var during = new RaidEventReport(Guid.NewGuid(), Guid.NewGuid(), "during-test", RaidEventSelection.DuringRaid, RaidEventPhase.Selected);
+            await Post<RaidSessionView>(clients[start], Path(session, "events"), during);
+            await Post<RaidSessionView>(clients[start], Path(session, "events"), during with { RequestId = Guid.NewGuid(), Phase = RaidEventPhase.Triggered });
+            await Post<RaidSessionView>(clients[start], Path(session, "events"), during with { RequestId = Guid.NewGuid(), Phase = RaidEventPhase.Completed });
+            await Post<ApiError>(clients[start], Path(session, "events"), during with { RequestId = Guid.NewGuid() }, 409, "InvalidEventTransition");
             return entries;
         }
         async Task<T> Post<T>(HttpClient client, string path, object body, int status = 200, string? error = null)

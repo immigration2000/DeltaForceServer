@@ -1012,6 +1012,117 @@
         }
       }
     },
+    "/api/container-definitions": {
+      "get": {
+        "operationId": "containerItemDefinitions",
+        "tags": [
+          "ListenDevelopment"
+        ],
+        "description": "Authenticated server-owned item-to-layout bindings, tied to the inventory definition hash. New looted containers use ItemId as ContainerId.",
+        "responses": {
+          "200": {
+            "description": "Success or exact stored response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitionVersion": {
+                      "type": "string"
+                    },
+                    "inventoryDefinitionVersion": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ContainerItemDefinition"
+                      }
+                    }
+                  },
+                  "required": [
+                    "definitionVersion",
+                    "inventoryDefinitionVersion",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HostOnly, InvalidEntryTicket, ListenDevelopmentOnly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found for caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state, timeout, duplicate ticket, revision/payload/result conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inventory rule or return validation failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DependencyUnavailable; retry same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/raid-sessions/{raidId}": {
       "get": {
         "operationId": "raidSession",
@@ -1316,6 +1427,230 @@
             }
           }
         ]
+      }
+    },
+    "/api/raid-sessions/{raidId}/plan": {
+      "post": {
+        "operationId": "recordRaidPlan",
+        "tags": [
+          "ListenDevelopment"
+        ],
+        "description": "Optional Host-only Connecting report. UE chooses spawns/extractions; backend verifies three assigned players, common spawn group and extraction candidates, distinct spawn IDs, seed and item version. Raid definition version is UE-owned, recorded for diagnostics. Plan is immutable.",
+        "responses": {
+          "200": {
+            "description": "Success or exact stored response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RaidSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HostOnly, InvalidEntryTicket, ListenDevelopmentOnly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found for caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state, timeout, duplicate ticket, revision/payload/result conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inventory rule or return validation failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DependencyUnavailable; retry same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "raidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaidPlanRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/raid-sessions/{raidId}/events": {
+      "post": {
+        "operationId": "recordRaidEvent",
+        "tags": [
+          "ListenDevelopment"
+        ],
+        "description": "Host-only event record. PreRaid selection in Connecting, DuringRaid selection in Running. Selected -> Triggered -> Completed, replay allowed, regressions rejected. UE owns weighting, exclusivity, actual actor execution and reveal; this endpoint grants no rewards.",
+        "responses": {
+          "200": {
+            "description": "Success or exact stored response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RaidSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HostOnly, InvalidEntryTicket, ListenDevelopmentOnly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found for caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid state, timeout, duplicate ticket, revision/payload/result conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Inventory rule or return validation failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DependencyUnavailable; retry same requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "raidId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaidEventReport"
+              }
+            }
+          }
+        }
       }
     },
     "/api/raid-sessions/{raidId}/host-ready": {
@@ -4410,6 +4745,169 @@
         "required": [
           "requestId",
           "expectedRevision"
+        ]
+      },
+      "RaidSpawnAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "spawnGroupId": {
+            "type": "string"
+          },
+          "spawnPointId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "playerId",
+          "spawnGroupId",
+          "spawnPointId"
+        ]
+      },
+      "RaidExtractionAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "playerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "extractionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "playerId",
+          "extractionIds"
+        ]
+      },
+      "RaidEventReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventInstanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "selectionMode": {
+            "type": "string",
+            "enum": [
+              "PreRaid",
+              "DuringRaid"
+            ]
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "Selected",
+              "Triggered",
+              "Completed"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "eventInstanceId",
+          "eventId",
+          "selectionMode",
+          "phase"
+        ]
+      },
+      "RaidPlanRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "squadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mapId": {
+            "type": "string"
+          },
+          "serverSeed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "definitionVersion": {
+            "type": "string"
+          },
+          "raidDefinitionVersion": {
+            "type": "string"
+          },
+          "squadSpawnAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RaidSpawnAssignment"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "extractionAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RaidExtractionAssignment"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "selectedEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RaidEventReport"
+            },
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "requestId",
+          "squadId",
+          "mapId",
+          "serverSeed",
+          "definitionVersion",
+          "raidDefinitionVersion",
+          "squadSpawnAssignments",
+          "extractionAssignments",
+          "selectedEvents"
+        ]
+      },
+      "ContainerItemDefinition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "definitionId": {
+            "type": "string"
+          },
+          "layoutId": {
+            "type": "string"
+          },
+          "storageTag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "definitionId",
+          "layoutId",
+          "storageTag"
         ]
       }
     }
