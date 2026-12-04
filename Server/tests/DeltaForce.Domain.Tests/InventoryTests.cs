@@ -104,6 +104,20 @@ public sealed class InventoryTests
             .Execute(state, Intent(ammo, InventoryLocation.Grid(Root, 2, 2)))).Code);
     }
     [Fact]
+    public void InaccessibleDestinationTakesPrecedenceOverItsOccupancy()
+    {
+        var bag = Item(First, "bag", 0, 0);
+        var item = Item(Second, "ammo", 2, 0);
+        var destination = InventoryLocation.Grid(First, 0, 0);
+        var occupant = new InventoryItem(Guid.NewGuid(), "ammo", 1, 0, destination);
+        var state = State(bag, item, occupant);
+        state = state with { Containers = new Dictionary<Guid, InventoryContainer>(state.Containers)
+            { [First] = new(First, First, "bag", "Storage.Main") } };
+        var error = Assert.Throws<InventoryRuleException>(() => new InventoryEngine(Catalog).Execute(state, Intent(item, destination)));
+        Assert.Equal("ContainerAccessDenied", error.Code);
+    }
+
+    [Fact]
     public void ContainerRestrictionCannotBeBypassedWithMove()
     {
         var helmet = Item(First, "helmet", 0, 0);

@@ -193,13 +193,21 @@ public sealed class InventoryEngine(DefinitionCatalog catalog)
             default: throw new InventoryRuleException("InvalidRequest");
         }
         var next = new InventoryState(items, state.Containers);
-        Validate(next);
+        ValidateContainers(next);
         CheckAccess(next, destination);
+        if (intent.Operation == OperationKind.Swap) CheckAccess(next, intent.Source);
+        ValidateItems(next);
         return new(next, items.Values.Where(i => state.Items.TryGetValue(i.ItemId, out var old) && i != old).ToArray(),
             items.Values.Where(i => !state.Items.ContainsKey(i.ItemId)).ToArray(), state.Items.Keys.Except(items.Keys).ToArray());
     }
 
     public void Validate(InventoryState state)
+    {
+        ValidateContainers(state);
+        ValidateItems(state);
+    }
+
+    private void ValidateContainers(InventoryState state)
     {
         foreach (var container in state.Containers.Values)
         {
@@ -214,6 +222,10 @@ public sealed class InventoryEngine(DefinitionCatalog catalog)
                 Require(state.Containers.TryGetValue(owner.Location.ContainerId!.Value, out cursor!), "ContainerNotFound");
             }
         }
+    }
+
+    private void ValidateItems(InventoryState state)
+    {
         var occupied = new HashSet<(Guid Container, int Grid, int X, int Y)>();
         var slots = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in state.Items.Values)

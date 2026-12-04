@@ -171,6 +171,25 @@ namespace DeltaForce.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.ListenMatchRow", b =>
+                {
+                    b.Property<Guid>("MatchId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("HostPlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("MatchId");
+
+                    b.HasIndex("HostPlayerId");
+
+                    b.ToTable("ListenMatches", (string)null);
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.LocationRow", b =>
                 {
                     b.Property<Guid>("ItemId")
@@ -343,6 +362,12 @@ namespace DeltaForce.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsListenQueue")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("ListenMatchId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MapId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -362,12 +387,18 @@ namespace DeltaForce.Infrastructure.Migrations
 
                     b.HasKey("EntryId");
 
+                    b.HasIndex("ListenMatchId");
+
                     b.HasIndex("PlayerId")
                         .IsUnique()
                         .HasFilter("[IsActive] = 1");
 
                     b.HasIndex("PlayerId", "RaidId")
                         .IsUnique();
+
+                    b.HasIndex("MapId", "CreatedAt", "EntryId")
+                        .HasDatabaseName("IX_RaidEntries_ListenWaiting")
+                        .HasFilter("[IsListenQueue] = 1 AND [IsActive] = 1 AND [ListenMatchId] IS NULL");
 
                     b.ToTable("RaidEntries", null, t =>
                         {
@@ -465,6 +496,15 @@ namespace DeltaForce.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("DeltaForce.Infrastructure.ListenMatchRow", b =>
+                {
+                    b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
+                        .WithMany()
+                        .HasForeignKey("HostPlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("DeltaForce.Infrastructure.LocationRow", b =>
                 {
                     b.HasOne("DeltaForce.Infrastructure.ContainerRow", null)
@@ -501,11 +541,18 @@ namespace DeltaForce.Infrastructure.Migrations
 
             modelBuilder.Entity("DeltaForce.Infrastructure.RaidEntryRow", b =>
                 {
+                    b.HasOne("DeltaForce.Infrastructure.ListenMatchRow", "ListenMatch")
+                        .WithMany("Entries")
+                        .HasForeignKey("ListenMatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("DeltaForce.Infrastructure.PlayerRow", null)
                         .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ListenMatch");
                 });
 
             modelBuilder.Entity("DeltaForce.Infrastructure.RaidRequestRow", b =>
@@ -530,6 +577,11 @@ namespace DeltaForce.Infrastructure.Migrations
                 {
                     b.Navigation("Location")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("DeltaForce.Infrastructure.ListenMatchRow", b =>
+                {
+                    b.Navigation("Entries");
                 });
 #pragma warning restore 612, 618
         }

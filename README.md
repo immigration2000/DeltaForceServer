@@ -37,8 +37,9 @@ PowerShell에서 같은 작업:
 
 서버: 로그인·인벤토리 조회·Move/Rotate/Equip/Unequip/Swap/Merge/Split 검증·DB 저장·요청 중복 방지·플레이어 조회·매칭 예약/취소.
 
-Before 클라이언트: 로그인·인벤토리 조회·예약/취소·로그아웃. InventoryV1Json은 기존 UI용 변환에 사용한다. 아이템 이동의 서버 명령 연결과 3인 리슨 서버 레이드·파밍·탈출·사망 정산은 후속 작업이다.
+Before 클라이언트 C++: 로그인·Snapshot 조회·인벤토리 명령/Delta·예약/취소·로그아웃 연결이 구현됐다. InventoryV1Json은 제거했으며 BackendInventoryJson으로 서버 구조를 직접 읽는다. 기존 BP 수동 연결은 Before/BACKEND-BP-WIRING.ko.txt를 따른다. 3인 리슨 서버 레이드·파밍·탈출·사망 정산은 후속이다.
 
 Before/Server의 중복 M1 구현은 Before/Saved/ServerMigration에 보관했다. 기존 Before/Start-Server.bat 및 Before/Server의 시작·종료·검사 스크립트도 이 서버로 연결된다. Before/Contracts는 클라이언트의 참고 스냅샷이며 서버 계약의 기준은 이 저장소 Contracts다. DeltaForce_CPP의 과거 백업은 실행에 필요하지 않다.
 
 상세: [서버 안내](Server/README.ko.md), [매칭](Server/Matching.ko.md), [계약](Contracts/README.md), [현재 인수인계](Server/HANDOFF.ko.md).
+

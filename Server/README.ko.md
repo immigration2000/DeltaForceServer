@@ -12,7 +12,7 @@
 .\Server\Start-Server.ps1
 ```
 
-기본 계정 생성이나 비밀번호 초기화가 필요할 때만 위 명령에 `-SeedDemoAccounts`를 추가한다. 이 옵션을 사용하면 개발용 `demo`, `demo2` 비밀번호는 모두 `1234`가 된다. 입력 창 없이 없는 계정을 생성하고, 기존 demo 계정의 비밀번호도 `1234`로 맞춘다. 기존 아이템·장착·Revision은 유지한다. 이후에는 다음 명령으로 시작한다.
+기본 계정 생성이나 비밀번호 초기화가 필요할 때만 위 명령에 `-SeedDemoAccounts`를 추가한다. 개발용 `demo`, `demo2`, `demo3`를 생성하고 테스트 비밀번호를 `1234`로 맞춘다. 세 번째 계정은 리슨 매칭을 검증하는 데 사용할 수 있다. 기존 아이템·장착·Revision은 유지한다. 이후에는 다음 명령으로 시작한다.
 
 ```powershell
 .\Server\Start-Server.ps1
@@ -24,7 +24,7 @@
 
 ## API
 
-매칭 시작·취소와 기능 클라이언트 노드 연결은 [Matching.ko.md](Matching.ko.md)를 참조한다. 예약 API는 `/api/raids/*`에 추가됐으며 현재 계약 버전은 1.3.0이다. 기본 주소는 `http://127.0.0.1:5099/api`로 고정한다. 공개 OpenAPI 주소는 `/openapi.json`이며 코드/계약 버전은 URL에 넣지 않는다.
+개인 예약과 3인 리슨 매칭의 호출 순서는 [Matching.ko.md](Matching.ko.md)를 참조한다. 현재 계약 버전은 1.4.1이다. 기본 주소는 `http://127.0.0.1:5099/api`로 고정한다. 공개 OpenAPI 주소는 `/openapi.json`이다.
 
 | 메서드 | 경로 | 용도 |
 | --- | --- | --- |
@@ -38,6 +38,8 @@
 로그인 이후에는 `Authorization: Bearer <token>`을 보낸다. 토큰은 메모리에 해시로 보관하며 최대 8시간 유효하다. API 재시작 시 세션만 만료되고 데이터·요청 결과는 유지된다. 여러 API 프로세스의 메모리 세션은 공유되지 않는다. 현재 실행 구성은 단일 API 프로세스다.
 
 이동 요청은 다음 형태다. GUID·Revision·definitionVersion·source는 먼저 조회한 Snapshot에서 가져온다.
+
+이동에서 실제 저장 위치·회전과 다른 출발지는 `409 SourceMismatch`, 접근할 수 없는 컨테이너는 `403 ContainerAccessDenied`, 다른 계정에 속하거나 존재하지 않는 컨테이너는 `404 ContainerNotFound`를 반환한다. 경계 초과·충돌·장착 규칙 불일치는 `422`와 구체적인 `errorCode`를 반환한다. 같은 자리에 놓는 유효한 요청은 `200 Applied`, 빈 변경 목록과 동일한 시작·결과 리비전으로 처리한다.
 
 ```json
 {

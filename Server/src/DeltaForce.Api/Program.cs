@@ -87,8 +87,10 @@ api.MapPost("/auth/login", async (LoginRequest request, IAccountService accounts
     var player = await accounts.VerifyAsync(request.UserId, request.Password, ct);
     return player == null ? Results.Json(new ApiError("InvalidCredentials"), statusCode: 401) : Results.Ok(sessions.Create(player));
 }).RequireRateLimiting("login");
-api.MapPost("/auth/logout", (HttpContext context, SessionStore sessions) =>
+api.MapPost("/auth/logout", async (HttpContext context, SessionStore sessions, IRaidReservationService raids, CancellationToken ct) =>
 {
+    if (!await raids.CancelForLogoutAsync(PlayerId(context.User), ct))
+        return Results.Json(new ApiError("ListenQueueBusy", true), statusCode: 503);
     sessions.Remove(SessionAuthenticationHandler.ReadToken(context.Request));
     return Results.NoContent();
 }).RequireAuthorization();

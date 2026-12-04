@@ -26,7 +26,7 @@ public static class DevelopmentSeeder
         if (string.IsNullOrEmpty(password) || password.Length > 128)
             throw new InvalidOperationException("Development seed password needs 1-128 characters");
         var hasher = new PasswordHasher<PlayerRow>();
-        foreach (string userId in new[] { "demo", "demo2" })
+        foreach (string userId in new[] { "demo", "demo2", "demo3" })
         {
             var existing = await db.Players.SingleOrDefaultAsync(p => p.UserId == userId, ct);
             if (existing != null)

@@ -61,62 +61,68 @@ public sealed class InventoryService(InventoryDbContext db, DefinitionCatalog ca
         else if (player.Revision != expected)
             response = Rejected(command.RequestId, "RevisionMismatch", 409, player.Revision);
         else
-        {
-            var before = await LoadAsync(playerId, ct);
-            try
-            {
-                var mutation = engine.Execute(before, new(command.Operation, command.ItemId, command.Source,
-                    command.Destination, command.TargetItemId, command.Quantity));
-                var changed = mutation.UpdatedItems.Select(i => i.ItemId).Concat(mutation.RemovedItemIds).ToArray();
-                // SQL Server unique slot indexes are immediate. Vacate affected locations
-                // inside this transaction before an equipment-to-equipment swap.
-                await db.Locations.Where(l => changed.Contains(l.ItemId) && l.PlayerId == playerId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(l => l.Type, LocationType.Unplaced)
-                        .SetProperty(l => l.ContainerId, (Guid?)null).SetProperty(l => l.SlotTag, (string?)null), ct);
-                foreach (var item in mutation.UpdatedItems)
-                {
-                    var row = db.Items.Local.Single(i => i.ItemId == item.ItemId);
-                    row.Quantity = item.Quantity; row.CurrentDurability = item.CurrentDurability;
-                    row.Location.Apply(item.Location);
-                    db.Entry(row.Location).State = EntityState.Modified;
-                }
-                foreach (var item in mutation.AddedItems)
-                {
-                    if (await db.RetiredItems.AnyAsync(r => r.ItemId == item.ItemId, ct))
-                        throw new InvalidOperationException("Generated ID was previously retired");
-                    db.Items.Add(ToRow(item, playerId));
-                }
-                foreach (var id in mutation.RemovedItemIds)
-                {
-                    db.Items.Remove(db.Items.Local.Single(i => i.ItemId == id));
-                    db.RetiredItems.Add(new() { ItemId = id, PlayerId = playerId, RequestId = command.RequestId });
-                }
-                long baseRevision = player.Revision;
-                player.Revision = checked(player.Revision + 1);
-                player.UpdatedAt = DateTime.UtcNow;
-                var oldSlots = InventoryViews.Slots(before, catalog).ToDictionary(s => s.SlotTag);
-                var slots = InventoryViews.Slots(mutation.State, catalog).Where(s => s != oldSlots[s.SlotTag]).ToArray();
-                var containers = mutation.State.Containers.Values.Where(c =>
-                    InventoryEngine.IsAccessible(before, c) != InventoryEngine.IsAccessible(mutation.State, c))
-                    .Select(c => InventoryViews.Container(mutation.State, c, catalog)).ToArray();
-                string from = baseRevision.ToString(CultureInfo.InvariantCulture), to = player.Revision.ToString(CultureInfo.InvariantCulture);
-                response = new(200, new(command.RequestId, "Applied", null, false,
-                    [new(InventoryViews.Scope, from)], [new(InventoryViews.Scope, to)],
-                    new(Guid.NewGuid(), [new(InventoryViews.Scope, from, to,
-                        mutation.AddedItems.Select(i => InventoryViews.Item(i, catalog)).ToArray(),
-                        mutation.UpdatedItems.Select(i => InventoryViews.Item(i, catalog)).ToArray(),
-                        mutation.RemovedItemIds, containers, slots)])));
-            }
-            catch (InventoryRuleException e)
-            {
-                response = Rejected(command.RequestId, e.Code, ErrorStatus(e.Code), player.Revision);
-            }
-        }
+            response = await ValidateAndApplyAsync(player, command, ct);
         db.Operations.Add(new() { PlayerId = playerId, RequestId = command.RequestId, PayloadHash = hash,
             StatusCode = response.StatusCode, ResponseJson = JsonSerializer.Serialize(response.Result, ContractJson.Options) });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return response;
+    }
+
+    private async Task<OperationResponse> ValidateAndApplyAsync(PlayerRow player, InventoryCommand command, CancellationToken ct)
+    {
+        var before = await LoadAsync(player.PlayerId, ct);
+        InventoryMutation mutation;
+        try
+        {
+            mutation = engine.Execute(before, new(command.Operation, command.ItemId, command.Source,
+                command.Destination, command.TargetItemId, command.Quantity));
+        }
+        catch (InventoryRuleException e)
+        {
+            return Rejected(command.RequestId, e.Code, ErrorStatus(e.Code), player.Revision);
+        }
+
+        string from = player.Revision.ToString(CultureInfo.InvariantCulture);
+        var changed = mutation.UpdatedItems.Select(i => i.ItemId).Concat(mutation.RemovedItemIds).ToArray();
+        if (changed.Length == 0 && mutation.AddedItems.Length == 0)
+            return Applied(command.RequestId, new(InventoryViews.Scope, from, from, [], [], [], [], []));
+
+        // Vacate affected locations before assigning new slots. SQL unique indexes are immediate.
+        if (changed.Length > 0)
+            await db.Locations.Where(l => changed.Contains(l.ItemId) && l.PlayerId == player.PlayerId)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.Type, LocationType.Unplaced)
+                    .SetProperty(l => l.ContainerId, (Guid?)null).SetProperty(l => l.SlotTag, (string?)null), ct);
+        foreach (var item in mutation.UpdatedItems)
+        {
+            var row = db.Items.Local.Single(i => i.ItemId == item.ItemId);
+            row.Quantity = item.Quantity;
+            row.CurrentDurability = item.CurrentDurability;
+            row.Location.Apply(item.Location);
+            db.Entry(row.Location).State = EntityState.Modified;
+        }
+        foreach (var item in mutation.AddedItems)
+        {
+            if (await db.RetiredItems.AnyAsync(r => r.ItemId == item.ItemId, ct))
+                throw new InvalidOperationException("Generated ID was previously retired");
+            db.Items.Add(ToRow(item, player.PlayerId));
+        }
+        foreach (var id in mutation.RemovedItemIds)
+        {
+            db.Items.Remove(db.Items.Local.Single(i => i.ItemId == id));
+            db.RetiredItems.Add(new() { ItemId = id, PlayerId = player.PlayerId, RequestId = command.RequestId });
+        }
+        player.Revision = checked(player.Revision + 1);
+        player.UpdatedAt = DateTime.UtcNow;
+        var oldSlots = InventoryViews.Slots(before, catalog).ToDictionary(s => s.SlotTag);
+        var slots = InventoryViews.Slots(mutation.State, catalog).Where(s => s != oldSlots[s.SlotTag]).ToArray();
+        var containers = mutation.State.Containers.Values.Where(c =>
+            InventoryEngine.IsAccessible(before, c) != InventoryEngine.IsAccessible(mutation.State, c))
+            .Select(c => InventoryViews.Container(mutation.State, c, catalog)).ToArray();
+        return Applied(command.RequestId, new(InventoryViews.Scope, from, player.Revision.ToString(CultureInfo.InvariantCulture),
+            mutation.AddedItems.Select(i => InventoryViews.Item(i, catalog)).ToArray(),
+            mutation.UpdatedItems.Select(i => InventoryViews.Item(i, catalog)).ToArray(),
+            mutation.RemovedItemIds, containers, slots));
     }
 
     internal async Task<InventoryState> LoadAsync(Guid playerId, CancellationToken ct)
@@ -137,6 +143,10 @@ public sealed class InventoryService(InventoryDbContext db, DefinitionCatalog ca
     }
     private static OperationResponse Read(OperationRow record)
         => new(record.StatusCode, JsonSerializer.Deserialize<OperationResult>(record.ResponseJson, ContractJson.Options)!);
+    private static OperationResponse Applied(Guid requestId, ScopeChange change)
+        => new(200, new(requestId, "Applied", null, false,
+            [new(change.ScopeId, change.BaseRevision)], [new(change.ScopeId, change.NewRevision)],
+            new(Guid.NewGuid(), [change])));
     private static OperationResponse Rejected(Guid id, string error, int status, long? revision = null)
     {
         ScopeRevision[] revisions = revision.HasValue ? [new(InventoryViews.Scope, revision.Value.ToString(CultureInfo.InvariantCulture))] : [];

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "DeltaForce Backend",
-    "version": "1.3.0",
+    "version": "1.4.1",
     "description": "M1 authoritative lobby backend. Contracts/README.md contains integration rules and boundaries."
   },
   "servers": [
@@ -243,7 +243,7 @@
     "/api/inventory/operations": {
       "post": {
         "operationId": "executeInventoryOperation",
-        "description": "Exactly one durable result per player+requestId. Same canonical payload returns the stored result BEFORE revision validation. A different payload is 409. Successful state changes, revision and result commit together. Records have no TTL in M1. Swap exchanges full locations. Merge uses targetItemId and optional quantity (default all). Split requires quantity and returns a server-generated GUID. updatedItems are full upserts. Apply a delta only at its baseRevision; otherwise reload the snapshot.",
+        "description": "Exactly one durable result per player+requestId. Same canonical payload returns the stored result BEFORE revision validation. A different payload is 409. Successful state changes, revision and result commit together. A valid same-position drop returns 200 Applied, an empty delta and identical base/new revisions. Source must match the item's current location, including rotation. Source and destination must be accessible; a swap validates both resulting locations. Records have no TTL in M1. Swap exchanges full locations. Merge uses targetItemId and optional quantity (default all). Split requires quantity and returns a server-generated GUID. updatedItems are full upserts. Apply a delta only at its baseRevision; otherwise reload the snapshot.",
         "requestBody": {
           "required": true,
           "content": {
@@ -866,6 +866,132 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RaidReservation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/raids/listen/reservations": {
+      "post": {
+        "operationId": "reserveListenMatch",
+        "description": "Opt into temporary listen matchmaking. Three distinct active players on the same map receive one shared assignment. The response is the player's original reservation. Poll current-match for readiness. Retry the same endpoint and body with the original requestId.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveRaidRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Malformed request; a transport-level 400 may have no JSON body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid/expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry/result not found for this player",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "AlreadyMatching, RequestPayloadMismatch or EntryNotCancelable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; check the same requestId before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reserved or exact replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RaidReservation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/raids/listen/current-match": {
+      "get": {
+        "operationId": "currentListenMatch",
+        "description": "Poll for the caller's active listen reservation. Waiting has a null match. Ready is the start signal with a shared matchId and a hostPlayerId selected from the earliest queued entry. The caller compares hostPlayerId to their login playerId. Ready is repeatable and does not represent live UE hosting or transport readiness. Cancel the reservation to exit the queue or release participation after the match.",
+        "responses": {
+          "200": {
+            "description": "Wait state or ready assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenMatchView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid/expired session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active listen reservation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable; check the same requestId before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -1679,6 +1805,69 @@
           "mapId",
           "status",
           "createdAt"
+        ]
+      },
+      "ListenMatchAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "matchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostPlayerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "uniqueItems": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "matchId",
+          "hostPlayerId",
+          "playerIds",
+          "createdAt"
+        ]
+      },
+      "ListenMatchView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "Waiting",
+              "Ready"
+            ]
+          },
+          "reservation": {
+            "$ref": "#/components/schemas/RaidReservation"
+          },
+          "match": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ListenMatchAssignment"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "reservation",
+          "match"
         ]
       },
       "PlayerProfile": {

@@ -79,6 +79,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<OperationRow> Operations => Set<OperationRow>();
     public DbSet<RetiredItemRow> RetiredItems => Set<RetiredItemRow>();
     public DbSet<RaidEntryRow> RaidEntries => Set<RaidEntryRow>();
+    public DbSet<ListenMatchRow> ListenMatches => Set<ListenMatchRow>();
     public DbSet<RaidRequestRow> RaidRequests => Set<RaidRequestRow>();
     public DbSet<BlackSiteRow> BlackSites => Set<BlackSiteRow>();
     public DbSet<CraftingJobRow> CraftingJobs => Set<CraftingJobRow>();
@@ -144,6 +145,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         entry.HasIndex(e => new { e.PlayerId, e.RaidId }).IsUnique();
         entry.HasIndex(e => e.PlayerId).IsUnique().HasFilter("[IsActive] = 1");
         entry.HasOne<PlayerRow>().WithMany().HasForeignKey(e => e.PlayerId).OnDelete(DeleteBehavior.Restrict);
+        entry.HasOne(e => e.ListenMatch).WithMany(m => m.Entries).HasForeignKey(e => e.ListenMatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entry.HasIndex(e => new { e.MapId, e.CreatedAt, e.EntryId }).HasDatabaseName("IX_RaidEntries_ListenWaiting")
+            .HasFilter("[IsListenQueue] = 1 AND [IsActive] = 1 AND [ListenMatchId] IS NULL");
+        var listenMatch = model.Entity<ListenMatchRow>();
+        listenMatch.ToTable("ListenMatches");
+        listenMatch.HasKey(m => m.MatchId);
+        listenMatch.HasOne<PlayerRow>().WithMany().HasForeignKey(m => m.HostPlayerId).OnDelete(DeleteBehavior.Restrict);
         var raidRequest = model.Entity<RaidRequestRow>();
         raidRequest.ToTable("RaidRequestRecords");
         raidRequest.HasKey(r => new { r.PlayerId, r.RequestId });

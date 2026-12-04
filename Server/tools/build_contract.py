@@ -68,7 +68,7 @@ paths = {
     "/api/definitions": {"get": {"operationId": "definitions", "responses": {"200": response(ref("Definitions"), "Server-authoritative immutable manifest and SHA-256 version"), "401": errors["401"]}}},
     "/api/inventory": {"get": {"operationId": "inventory", "responses": {"200": response(ref("Snapshot"), "Consistent own-player snapshot"), "401": errors["401"], "404": response(ref("ApiError"), "Player not found"), "503": errors["503"]}}},
     "/api/inventory/operations": {"post": {"operationId": "executeInventoryOperation",
-        "description": "Exactly one durable result per player+requestId. Same canonical payload returns the stored result BEFORE revision validation. A different payload is 409. Successful state changes, revision and result commit together. Records have no TTL in M1. Swap exchanges full locations. Merge uses targetItemId and optional quantity (default all). Split requires quantity and returns a server-generated GUID. updatedItems are full upserts. Apply a delta only at its baseRevision; otherwise reload the snapshot.",
+        "description": "Exactly one durable result per player+requestId. Same canonical payload returns the stored result BEFORE revision validation. A different payload is 409. Successful state changes, revision and result commit together. A valid same-position drop returns 200 Applied, an empty delta and identical base/new revisions. Source must match the item's current location, including rotation. Source and destination must be accessible; a swap validates both resulting locations. Records have no TTL in M1. Swap exchanges full locations. Merge uses targetItemId and optional quantity (default all). Split requires quantity and returns a server-generated GUID. updatedItems are full upserts. Apply a delta only at its baseRevision; otherwise reload the snapshot.",
         "requestBody": {"required": True, "content": {"application/json": {"schema": ref("InventoryCommand")}}},
         "responses": {"200": response(ref("OperationResult"), "Applied, or exact replay"),
             **{str(code): response(ref("OperationResult"), desc) for code, desc in [(400, "Invalid intent/location"), (403, "Container inaccessible"), (404, "Item/container not found in this account"), (409, "Revision/source/definition/payload mismatch"), (422, "Collision, category, boundary, stack or containment rule rejection")]},
@@ -103,6 +103,18 @@ paths["/api/raids/requests/{requestId}"] = {"get": {"operationId": "raidRequestR
     "parameters": [{"name": "requestId", "in": "path", "required": True, "schema": guid}],
     "responses": {**raid_responses, "201": response(ref("RaidReservation"), "Stored reservation result")}}}
 date_time = {"type": "string", "format": "date-time"}
+schemas["ListenMatchAssignment"] = obj({"matchId": guid, "hostPlayerId": guid,
+    "playerIds": {**array(guid), "minItems": 3, "maxItems": 3, "uniqueItems": True}, "createdAt": date_time})
+schemas["ListenMatchView"] = obj({"status": {"type": "string", "enum": ["Waiting", "Ready"]},
+    "reservation": ref("RaidReservation"), "match": {"allOf": [ref("ListenMatchAssignment")], "nullable": True}})
+paths["/api/raids/listen/reservations"] = {"post": {"operationId": "reserveListenMatch",
+    "description": "Opt into temporary listen matchmaking. Three distinct active players on the same map receive one shared assignment. The response is the player's original reservation. Poll current-match for readiness. Retry the same endpoint and body with the original requestId.",
+    "requestBody": {"required": True, "content": {"application/json": {"schema": ref("ReserveRaidRequest")}}},
+    "responses": {**{k:v for k,v in raid_responses.items() if k != "200"}, "201": response(ref("RaidReservation"), "Reserved or exact replay")}}}
+paths["/api/raids/listen/current-match"] = {"get": {"operationId": "currentListenMatch",
+    "description": "Poll for the caller's active listen reservation. Waiting has a null match. Ready is the start signal with a shared matchId and a hostPlayerId selected from the earliest queued entry. The caller compares hostPlayerId to their login playerId. Ready is repeatable and does not represent live UE hosting or transport readiness. Cancel the reservation to exit the queue or release participation after the match.",
+    "responses": {"200": response(ref("ListenMatchView"), "Wait state or ready assignment"), "401": errors["401"],
+        "404": response(ref("ApiError"), "No active listen reservation"), "503": errors["503"]}}}
 schemas["PlayerProfile"] = obj({"playerId": guid, "nickname": {**string, "maxLength": 64},
     "level": {**integer, "minimum": 0}, "experience": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "Nonnegative int64, decimal string"},
     "avatarId": {**string, "nullable": True, "maxLength": 128}, "dogtagImageId": {**string, "nullable": True, "maxLength": 128}})
@@ -123,7 +135,7 @@ paths["/api/players/me"] = {"get": {"operationId": "currentPlayerData",
     "description": "Authenticated own-player aggregate. Persisted sections use the inventory/matching player lock. Experience/revisions are decimal strings. Crafting contains only active/unclaimed jobs; ReadyToClaim is calculated from server UTC without granting items. Login describes this token, not online presence. Party and raid assignment are reserved for future trusted server workflows; a Reserved matching entry is not an active raid. Read-only: there is no client snapshot/progression overwrite endpoint.",
     "responses": {"200": response(ref("PlayerData"), "Own player data, no password/token hashes or raw auth token"),
         "401": errors["401"], "404": response(ref("ApiError"), "Player not found"), "503": errors["503"]}}}
-spec = {"openapi": "3.0.3", "info": {"title": "DeltaForce Backend", "version": "1.3.0",
+spec = {"openapi": "3.0.3", "info": {"title": "DeltaForce Backend", "version": "1.4.1",
     "description": "M1 authoritative lobby backend. Contracts/README.md contains integration rules and boundaries."},
     "servers": [{"url": "http://127.0.0.1:5099"}], "security": [{"Session": []}], "paths": paths,
     "components": {"securitySchemes": {"Session": {"type": "http", "scheme": "bearer", "description": "Opaque login session; not JWT. Lost on API restart; never put in a Travel URL."}}, "schemas": schemas}}

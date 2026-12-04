@@ -10,6 +10,14 @@ public static class RaidEndpoints
         var raids = api.MapGroup("/raids").RequireAuthorization();
         raids.MapPost("/reservations", async (ClaimsPrincipal user, ReserveRaidRequest request, IRaidReservationService service, CancellationToken ct)
             => Reply(await service.ReserveAsync(PlayerId(user), request, ct)));
+        raids.MapPost("/listen/reservations", async (ClaimsPrincipal user, ReserveRaidRequest request, IRaidReservationService service, CancellationToken ct)
+            => Reply(await service.ReserveListenAsync(PlayerId(user), request, ct)));
+        raids.MapGet("/listen/current-match", async (ClaimsPrincipal user, IRaidReservationService service, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var match = await service.GetCurrentListenMatchAsync(PlayerId(user), ct);
+            return match == null ? Results.NotFound(new ApiError("EntryNotFound")) : Results.Ok(match);
+        });
         raids.MapGet("/current-entry", async (ClaimsPrincipal user, IRaidReservationService service, CancellationToken ct)
             => Entry(await service.GetCurrentAsync(PlayerId(user), ct)));
         raids.MapGet("/{raidId:guid}/entry", async (ClaimsPrincipal user, Guid raidId, IRaidReservationService service, CancellationToken ct)

@@ -53,10 +53,28 @@ try
     Guid bag = start.Items.Single(i => i.DefinitionId == "11080001001").ItemId;
     Guid ammo = start.Items.Single(i => i.Quantity == 30).ItemId;
 
+    var samePlace = Command(start, ammo, start.Items.Single(i => i.ItemId == ammo).Location);
+    var samePlaceResult = await Execute(a, samePlace, 200);
+    var samePlaceDelta = samePlaceResult.Result.Delta!.ScopeChanges.Single();
+    Expect(samePlaceResult.Result.Status == "Applied" && samePlaceDelta.BaseRevision == start.Revision
+        && samePlaceDelta.NewRevision == start.Revision && samePlaceDelta.UpdatedItems.Length == 0
+        && samePlaceDelta.AddedItems.Length == 0 && samePlaceDelta.RemovedItemIds.Length == 0
+        && samePlaceDelta.ContainerChanges.Length == 0 && samePlaceDelta.SlotChanges.Length == 0
+        && Same(start, await Snapshot(a)), "same-position drop returns an empty delta without changing revision");
     var firstMove = Command(start, ammo, InventoryLocation.Grid(stash, 3, 8));
     var firstResponse = await Execute(a, firstMove, 200);
     Expect(firstResponse.Result.Delta!.ScopeChanges.Single().UpdatedItems.Length == 1
         && firstResponse.Result.NewRevisions.Single().Revision == "2", "move commits a single-item delta");
+    var afterFirstMove = await Snapshot(a);
+    Expect(Same(samePlaceResult.Result, (await Execute(aOtherProcess, samePlace, 200)).Result)
+        && Same(afterFirstMove, await Snapshot(a)), "same-position replay is exact and does not rewind a later move");
+    await Execute(a, Command(afterFirstMove, ammo, InventoryLocation.Grid(stash, 4, 8)) with { Source = firstMove.Source },
+        409, "SourceMismatch");
+    Guid foreignStash = other.Containers.Single(c => c.OwnerItemId == null).ContainerId;
+    await Execute(a, Command(afterFirstMove, ammo, InventoryLocation.Grid(foreignStash, 0, 0)), 404, "ContainerNotFound");
+    await Execute(a, Command(afterFirstMove, ammo, InventoryLocation.Grid(stash, 4, 8, grid: int.MaxValue)), 422, "OutOfBounds");
+    Expect(Same(afterFirstMove, await Snapshot(a)) && Same(other, await Snapshot(b)),
+        "stale source, foreign destination and unknown grid leave both inventories unchanged");
     var equipped = await Change(helmet, InventoryLocation.Slot("Slot.Helmet"), OperationKind.Equip);
     Expect(equipped.Result.Delta!.ScopeChanges.Single().SlotChanges.Single().ItemId == helmet, "equipment keeps item ID and updates slot");
     await Change(helmet, InventoryLocation.Grid(stash, 0, 10), OperationKind.Unequip);
@@ -72,6 +90,7 @@ try
     await Change(bag, InventoryLocation.Grid(stash, 7, 10), OperationKind.Unequip);
     var storedBag = await Snapshot(a);
     await Execute(a, Command(storedBag, ammo, InventoryLocation.Grid(stash, 3, 8)), 403, "ContainerAccessDenied");
+    await Execute(a, Command(storedBag, helmet, InventoryLocation.Grid(bag, 0, 0)), 403, "ContainerAccessDenied");
     Expect(Same(storedBag, await Snapshot(a)), "stored bag contents preserved and protected");
     await Change(bag, InventoryLocation.Slot("Slot.Backpack"), OperationKind.Equip);
     await Change(ammo, InventoryLocation.Grid(stash, 3, 8));
@@ -167,6 +186,8 @@ try
     Expect(afterEquipmentSwap.Slots.Single(s => s.SlotTag == "Slot.Backpack").ItemId == bag, "equipment state survives unrelated commands");
     var persisted = await Snapshot(a);
     var playerCheckpoint = await PlayerDataChecks.RunAsync(a, aOtherProcess, b, connection, Expect, text => Sql(text, connection));
+    var listenCheckpoint = await ListenMatchChecks.RunAsync(connection, password, a, aOtherProcess, b,
+        user => Login(secondPort, user), Expect, text => Sql(text, connection));
     var raidCheckpoint = await RaidChecks.RunAsync(a, aOtherProcess, b, Expect, text => Sql(text, connection));
     await Stop(second); await Stop(first);
     await using (var passwordConnection = new SqlConnection(connection))
@@ -180,6 +201,8 @@ try
     first = await Start(firstPort, true, resetPasswords: true);
     Expect((int)(await a.GetAsync("/api/inventory")).StatusCode == 401, "API restart expires in-memory sessions");
     using var restored = await Login(firstPort, "demo");
+    using var restoredListen = await Login(firstPort, "demo3");
+    await ListenMatchChecks.VerifyRestoredAsync(restoredListen, listenCheckpoint, Expect);
     await PlayerDataChecks.VerifyRestoredAsync(restored, playerCheckpoint, Expect);
     var recoveredEntry = await restored.GetFromJsonAsync<RaidReservation>("/api/raids/current-entry", ContractJson.Options);
     Expect(Same(raidCheckpoint.Reservation, recoveredEntry!), "matching reservation survives API restart and login");
@@ -276,6 +299,7 @@ async Task<Process> Start(int port, bool initialize, bool resetPasswords = false
     info.Environment["Database__Initialize"] = initialize ? "true" : "false";
     info.Environment["Development__SeedPassword"] = initialize ? password : "";
     info.Environment["Development__ResetDemoPasswords"] = resetPasswords ? "true" : "false";
+    info.Environment["Raid__MapIds__1"] = "second-map";
     var process = new Process { StartInfo = info };
     process.OutputDataReceived += (_, e) => { if (e.Data != null) logs.Enqueue(e.Data); };
     process.ErrorDataReceived += (_, e) => { if (e.Data != null) logs.Enqueue(e.Data); };
